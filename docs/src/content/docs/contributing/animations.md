@@ -107,36 +107,51 @@ instance's lifetime (a `leds.count` change makes the renderer build a new
 instance). Sizes are fixed — `DOT_RADIUS` 1 (3-LED dots) and `COMET_LENGTH` 5
 — and the strip scales by repeating `SEGMENT` (10) LED segments:
 
-- `_anchors` — one dot center per segment, `segments = max(1, count // 10)`,
+- `_dots` — one dot center per segment, `segments = max(1, count // 10)`,
   starting at `(count - segments * 10) // 2 + 5` so the leftover LEDs split
   evenly between both ends; `count // 2` for strips under 10 LEDs. Dot `n`
-  uses palette color and pulse phase `n % 5`.
-- `_grad` — a `count * 3` bytearray (GRB), one color per LED: a linear blend
-  from dot `k`'s color to dot `k + 1`'s, held flat before the first and after
-  the last dot. Comets read their pixel colors from it.
-- `_zeros` — a `count * 3` zero `bytes`, copied into the frame buffer with one
+  uses palette color and pulse offset `n % 5` (`_dot_color`).
+- `_gradient` — a `count * 3` bytearray (RGB), one color per LED from
+  `_gradient_color`: `mix()` of dot `n`'s and dot `n + 1`'s colors across the
+  segment between them, held flat before the first and after the last dot.
+  Comets read their pixel colors from it.
+- `_blank` — a `count * 3` zero `bytes`, copied into the frame buffer with one
   slice assignment each frame to clear it, so `render()` allocates nothing.
-- `_comets` / `_gap` — `max(1, (segments - 1) // 2)` comets (one more at 3, 5,
-  7, … segments), heads spaced `count * 256 // _comets` apart (fixed point).
-- `_length` / `_span` / `_half` — `COMET_LENGTH` capped at `count`, and its
-  fixed-point extent.
+- `_comets` / `_comet_gap` — `max(1, (segments - 1) // 2)` comets (one more at
+  3, 5, 7, … segments), heads spaced `_loop // _comets` apart, where `_loop` is
+  the strip length in `SUBPIXELS` (256 per LED) fixed point.
+- `_comet_length` — `COMET_LENGTH` capped at `count`.
 
-`_palette` is built once in `__init__` from the `colors` param
-(`_build_palette`): exactly 5 entries or the whole `PALETTE`
-default is used; each entry must be a 3-number list (bools rejected) or that
-slot takes its `PALETTE` default; channels are clamped to 0..255 and then
-gamma-corrected with `c * c // 255`. Without the gamma step the logo's first
-three colors all have a near-full blue channel and look the same lavender-blue
-on WS2812s. Both the dots and `_grad` read from `_palette`.
+The palette is built once in `__init__` by `read_palette`: exactly 5 entries
+or the whole `PALETTE` default is used; each entry must pass `is_color`
+(3 numbers, bools rejected) or that slot takes its `PALETTE` default; each
+channel goes through `gamma()` — clamped to 0..255, then `c * c // 255`.
+Without the gamma step the logo's first three colors all have a near-full blue
+channel and look the same lavender-blue on WS2812s.
 
-`_pulse` is a 64-entry brightness LUT built in `__init__` (eased triangle,
-`PULSE_MIN`..255), advanced by `frame * PULSE_RATE >> 8` and offset per anchor
-by `PULSE_PHASE` steps, which gives the staggered breathing of the logo dots.
-Comets reuse `runner`'s trail shape — brightest at the middle of the trail,
-fading to nothing at both ends, peaking at `COMET_PEAK` — and each pixel takes
-the `_grad` color of the LED it lands on, like the logo's gradient dash. Dots
-and comets are written onto the cleared buffer with `_blend`, an additive write
-clamped to 255, so a comet passing a dot brightens it.
+`render()` has two phases, picked purely from `frame` (no extra state):
+while `frame * _speed < _loop` (the first comet hasn't finished one lap) it
+calls `_draw_warmup`: a single comet with its head at `frame * _speed`, drawn
+with `wrap=False` so its tail doesn't wrap onto the end of the strip, and only
+the dots whose center the head has already passed. Each of those fades in by
+`_reveal(center, head)` — 0..256, rising linearly over the `DOT_FADE`
+(= `COMET_LENGTH`) LEDs the head travels past the dot's center, multiplied into
+the pulse level — so a dot doesn't pop in at full pulse brightness. `_draw_dots`
+without `head` (running phase) draws every dot unfaded. After that, `_draw_running` draws every dot and all `_comets`.
+Comet 0's head is `frame * _speed % _loop` in both phases, so it carries on
+seamlessly; the others appear at their spacing. The renderer resets `frame` to
+`0` only when the mode name changes (including coming back from `off`), so a
+params change doesn't replay the warm-up.
+
+`build_pulse()` makes a 64-entry brightness table (eased triangle rising over
+`PULSE_RISE` steps, `PULSE_MIN`..255), advanced by `frame * PULSE_RATE >> 8`
+and offset per dot by `PULSE_OFFSET` steps, which gives the staggered
+breathing of the logo dots. `_comet_brightness` reuses `runner`'s trail shape
+— brightest at the middle of the trail, fading to nothing at both ends,
+peaking at `COMET_PEAK` — and each comet pixel takes the `_gradient` color of
+the LED it lands on. Dots and comets are written onto the cleared buffer with
+`_add`, which converts to the strip's GRB order and adds clamped to 255, so a
+comet passing a dot brightens it.
 
 ## Brightness and speed
 

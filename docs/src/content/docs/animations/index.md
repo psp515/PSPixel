@@ -42,6 +42,14 @@ repeating it:
 | 100 LEDs | 10 | 4 |
 | 144 LEDs | 14 | 6 |
 
+When the mode starts — after power-up, switching the LEDs on, or picking
+`pspixel` — the strip begins dark and a single comet runs the length of it, and each
+dot fades in as the comet passes over it. Once it reaches the end, the other comets join
+in and the animation runs normally. Changing settings while it's running
+doesn't replay this. The warm-up takes as long as one comet lap, so it follows
+`speed`: about 10 seconds on a 100-LED strip at `10`, but a couple of minutes
+at `1`.
+
 One setting lives under `modes.pspixel`:
 
 ```json

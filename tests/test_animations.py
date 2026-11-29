@@ -191,11 +191,18 @@ def pspixel(count, **params):
     return anim
 
 
-def pspixel_frame(count, frame=0, **params):
+PSPIXEL_RUNNING = 100
+
+
+def pspixel_warmup(count, frame, **params):
     anim = PSPixel(make_mode(speed=100), params)
     buffer = bytearray(count * 3)
     anim.render(buffer, count, frame)
     return [tuple(buffer[i * 3 : i * 3 + 3]) for i in range(count)]
+
+
+def pspixel_frame(count, frame=0, **params):
+    return pspixel_warmup(count, PSPIXEL_RUNNING + frame, **params)
 
 
 def lit(pixel):
@@ -208,15 +215,15 @@ def red_share(grb):
 
 
 def test_pspixel_places_a_dot_every_10_leds():
-    assert pspixel(50)._anchors == [5, 15, 25, 35, 45]
-    assert pspixel(100)._anchors == [5 + 10 * k for k in range(10)]
-    assert pspixel(144)._anchors == [7 + 10 * k for k in range(14)]
-    assert pspixel(20)._anchors == [5, 15]
+    assert pspixel(50)._dots == [5, 15, 25, 35, 45]
+    assert pspixel(100)._dots == [5 + 10 * k for k in range(10)]
+    assert pspixel(144)._dots == [7 + 10 * k for k in range(14)]
+    assert pspixel(20)._dots == [5, 15]
 
 
 def test_pspixel_short_strip_gets_one_centered_dot():
-    assert pspixel(5)._anchors == [2]
-    assert pspixel(9)._anchors == [4]
+    assert pspixel(5)._dots == [2]
+    assert pspixel(9)._dots == [4]
 
 
 def test_pspixel_comet_count_steps_at_3_5_7_segments():
@@ -311,6 +318,53 @@ def test_pspixel_invalid_colors_fall_back_to_defaults():
     assert mixed[45] == defaults[45]
     g, r, b = mixed[35]
     assert b > 0 and r == 0 and g == 0
+
+
+def test_pspixel_starts_with_all_leds_off():
+    assert not any(lit(p) for p in pspixel_warmup(50, 0))
+
+
+def test_pspixel_warmup_runs_a_single_comet_without_wrapping():
+    pixels = pspixel_warmup(50, 4)
+
+    assert all(lit(pixels[i]) for i in range(8, 12))
+    assert not any(lit(p) for p in pixels[33:37])
+    assert not any(lit(p) for p in pixels[46:50])
+
+
+def test_pspixel_warmup_lights_dots_only_after_comet_passes():
+    pixels = pspixel_warmup(50, 4)
+
+    assert lit(pixels[5])
+    assert not any(lit(p) for p in pixels[14:17])
+    assert not any(lit(p) for p in pixels[24:27])
+
+
+def test_pspixel_warmup_fades_dot_in_while_comet_passes():
+    anim = pspixel(50)
+
+    assert anim._reveal(15, 15 * 256) == 0
+    assert 0 < anim._reveal(15, 17 * 256) < anim._reveal(15, 19 * 256) < 256
+    assert anim._reveal(15, 20 * 256) == 256
+    assert anim._reveal(15, 40 * 256) == 256
+
+
+def test_pspixel_warmup_dot_brightens_gradually():
+    levels = []
+    for frame in range(40, 60):
+        anim = PSPixel(make_mode(speed=10), {})
+        buffer = bytearray(150)
+        anim.render(buffer, 50, frame)
+        levels.append(sum(buffer[15 * 3 : 15 * 3 + 3]))
+    steps = [later - earlier for earlier, later in zip(levels, levels[1:])]
+
+    assert max(steps) < max(levels) // 2
+
+
+def test_pspixel_runs_normally_after_first_lap():
+    pixels = pspixel_warmup(50, 17)
+
+    assert all(lit(pixels[c]) for c in (5, 15, 25, 35, 45))
 
 
 def test_pspixel_comet_moves_between_frames():

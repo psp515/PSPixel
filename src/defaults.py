@@ -21,7 +21,7 @@ DEFAULTS = {
         "blink": {},
         "rainbow": {},
         "runner": {"length": 5},
-        "pspixel": {"trails": 2, "length": 10, "dot_size": 0},
+        "pspixel": {"colors": [[59, 130, 246], [124, 92, 245], [179, 76, 224], [224, 82, 159], [242, 135, 74]]},
     },
     "network": {
         "wifi": {"ssid": "", "password": ""},

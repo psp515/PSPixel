@@ -92,38 +92,51 @@ Registered in `src/animations/registry.py`:
 | `blink` | `blink.py` | — | No | No | Flashes `mode.color` fully on, then fully off, alternating every `interval_ms`; `mode.speed` sets the half-period between `BLINK_MIN_MS` (100) and `BLINK_MAX_MS` (600) |
 | `rainbow` | `rainbow.py` | — | **Yes** | Yes | Precomputes a 256-step color wheel once; wipes the first rainbow frame in on startup, then scrolls it using `mode.speed` |
 | `runner` | `runner.py` | `length` | No | Yes | Trail of `length` pixels in `mode.color` chasing around the strip, brightest in the middle and fading to black at both ends; enters cleanly from the start of the strip. Renders at a fixed 30 ms frame rate with a sub-pixel (fixed-point) head position; `mode.speed` sets travel speed in LEDs/second |
-| `pspixel` | `pspixel.py` | `trails`, `length`, `dot_size` | No | Yes | Logo animation: a fixed blue→orange palette gradient dimmed to `BASE_SCALE` (32/256) as a base layer, five pulsing anchor dots in the logo colors, and `trails` comets running along the strip. `mode.color` is ignored. Renders at a fixed 30 ms with a sub-pixel head like `runner` |
+| `pspixel` | `pspixel.py` | `colors` | No | Yes | Logo animation on a dark strip: a pulsing 3-LED dot every `SEGMENT` (10) LEDs in the `colors` palette (logo colors by default, cycling every 5 dots) and 5-LED comets whose pixels take the gradient color between neighbouring dots, capped at `COMET_PEAK` (160/256) so the dots stay brightest. `mode.color` is ignored. Renders at a fixed 30 ms with a sub-pixel head like `runner` |
 
 `off`/`white`/`static`/`blink` opt out of segmenting because segmenting a solid
 fill produces the exact same output as rendering it across the whole strip.
 `runner` and `pspixel` opt out because their trails are meant to travel the
-full strip, and `pspixel`'s anchor dots mark the two ends of it.
+full strip; `pspixel` already repeats its 10-LED segment itself.
 
 ### `pspixel` internals
 
 `src/animations/pspixel.py`. Everything that depends on `count` is built once
 on the first `render()` call (`_prepare`), since `count` is stable for an
-instance's lifetime:
+instance's lifetime (a `leds.count` change makes the renderer build a new
+instance). Sizes are fixed — `DOT_RADIUS` 1 (3-LED dots) and `COMET_LENGTH` 5
+— and the strip scales by repeating `SEGMENT` (10) LED segments:
 
-- `_base` — a `count * 3` bytearray holding the palette gradient scaled to
-  `BASE_SCALE`, copied into the frame buffer with one slice assignment each
-  frame so `render()` allocates nothing.
-- `_anchors` — the five dot centers, at `i * (count - 1) // 4`. The first and
-  last land on LED `0` and LED `count - 1`, so their outer halves fall off the
-  strip and they render as half dots — no special-casing.
-- `_radius` — `dot_size // 2`, with `dot_size` falling back to
-  `max(DOT_MIN, count // DOT_DIVISOR)` (3, 20) when the param is `0`. Dot
-  pixels are scaled by a linear falloff from the center.
-- `_gap` — the fixed-point spacing between comet heads, `count * 256 // trails`.
+- `_anchors` — one dot center per segment, `segments = max(1, count // 10)`,
+  starting at `(count - segments * 10) // 2 + 5` so the leftover LEDs split
+  evenly between both ends; `count // 2` for strips under 10 LEDs. Dot `n`
+  uses palette color and pulse phase `n % 5`.
+- `_grad` — a `count * 3` bytearray (GRB), one color per LED: a linear blend
+  from dot `k`'s color to dot `k + 1`'s, held flat before the first and after
+  the last dot. Comets read their pixel colors from it.
+- `_zeros` — a `count * 3` zero `bytes`, copied into the frame buffer with one
+  slice assignment each frame to clear it, so `render()` allocates nothing.
+- `_comets` / `_gap` — `max(1, (segments - 1) // 2)` comets (one more at 3, 5,
+  7, … segments), heads spaced `count * 256 // _comets` apart (fixed point).
+- `_length` / `_span` / `_half` — `COMET_LENGTH` capped at `count`, and its
+  fixed-point extent.
+
+`_palette` is built once in `__init__` from the `colors` param
+(`_build_palette`): exactly 5 entries or the whole `PALETTE`
+default is used; each entry must be a 3-number list (bools rejected) or that
+slot takes its `PALETTE` default; channels are clamped to 0..255 and then
+gamma-corrected with `c * c // 255`. Without the gamma step the logo's first
+three colors all have a near-full blue channel and look the same lavender-blue
+on WS2812s. Both the dots and `_grad` read from `_palette`.
 
 `_pulse` is a 64-entry brightness LUT built in `__init__` (eased triangle,
 `PULSE_MIN`..255), advanced by `frame * PULSE_RATE >> 8` and offset per anchor
 by `PULSE_PHASE` steps, which gives the staggered breathing of the logo dots.
 Comets reuse `runner`'s trail shape — brightest at the middle of the trail,
-fading to nothing at both ends — and take their color from the palette
-gradient sampled at the head position (`_sample`, into a preallocated
-`_tmp` list). Dots and comets are written over the base with `_blend`, an
-additive write clamped to 255.
+fading to nothing at both ends, peaking at `COMET_PEAK` — and each pixel takes
+the `_grad` color of the LED it lands on, like the logo's gradient dash. Dots
+and comets are written onto the cleared buffer with `_blend`, an additive write
+clamped to 255, so a comet passing a dot brightens it.
 
 ## Brightness and speed
 
@@ -213,7 +226,8 @@ Nothing else needs to change: selecting `mode.current = "<name>"` (via any
 channel) makes the renderer pick it up automatically. Steps:
 
 1. Create `src/animations/<name>.py` from the template below.
-2. Register it in the `MODES` dict in `src/animations/registry.py`.
+2. Register it in the `MODES` dict in `src/animations/registry.py` as a
+   `(module, class)` string pair (see [Registering it](#registering-it)).
 3. Add a default params entry under `modes.<name>` in `DEFAULTS`
    (`src/defaults.py`) and in `config.dev.json`, even if it's just `{}`.
 
@@ -259,18 +273,18 @@ class MyMode(Animation):
 
 ```python
 # src/animations/registry.py
-from animations.mymode import MyMode
-
 MODES = {
-    "off": Off,
-    "white": White,
-    "static": Static,
-    "rainbow": Rainbow,
-    "runner": Runner,
-    "pspixel": PSPixel,
-    "mymode": MyMode,
+    "off": ("animations.off", "Off"),
+    ...
+    "pspixel": ("animations.pspixel", "PSPixel"),
+    "mymode": ("animations.mymode", "MyMode"),
 }
 ```
+
+Entries are `(module, class)` strings, not imported classes: `load(name)`
+imports a mode's module only when the renderer first selects it. Unused modes
+never take heap, which matters because an MQTT TLS handshake needs ~33KB of
+contiguous free heap. Don't add module-top animation imports to the registry.
 
 ```python
 # src/defaults.py

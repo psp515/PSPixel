@@ -18,27 +18,45 @@ after a power cut.
 | `blink` | Your chosen color flashing on and off. Speed controls how fast it blinks. |
 | `rainbow` | A rainbow that scrolls along the strip. Its speed and direction are adjustable, and it works with [segmenting](#segmenting). |
 | `runner` | A short trail of light that chases along the strip, brightest in the middle and fading at the ends. |
-| `pspixel` | The project logo brought to the strip: a dim blue-to-orange gradient with five glowing dots that breathe in turn, and comets in the logo colors running along it. |
+| `pspixel` | The project logo brought to the strip: five glowing dots that breathe in turn on an otherwise dark strip, and comets running along it whose color shifts from blue to orange as they travel. |
 
 ## PSPixel
 
-`pspixel` recreates the project logo on the strip. Three settings live under
-`modes.pspixel`:
+`pspixel` recreates the project logo on the strip and scales by simply
+repeating it:
+
+- a **dot of 3 LEDs every 10 LEDs**, centered on the strip (so a 50-LED strip
+  has 5 dots, 100 LEDs 10 dots, 144 LEDs 14 dots). A strip shorter than 10
+  LEDs gets one dot in the middle. The dots breathe in turn, and the LEDs at a
+  dot's edges are dimmer than its center;
+- **comets of 5 LEDs** running along the strip, more of them on longer strips
+  but not too many: one comet up to 40 LEDs, two from 50, three from 70, four
+  from 90, and one more for every further 20 LEDs. They are spread evenly
+  around the strip, and a comet's color blends between the colors of the dots
+  it passes.
+
+| Strip | Dots | Comets |
+|---|---|---|
+| 20 LEDs | 2 | 1 |
+| 50 LEDs | 5 | 2 |
+| 100 LEDs | 10 | 4 |
+| 144 LEDs | 14 | 6 |
+
+One setting lives under `modes.pspixel`:
 
 ```json
-"pspixel": {"trails": 2, "length": 10, "dot_size": 0}
+"pspixel": {
+  "colors": [[59, 130, 246], [124, 92, 245], [179, 76, 224], [224, 82, 159], [242, 135, 74]]
+}
 ```
 
-- `trails` — how many comets run along the strip at once, **1 to 4**
-  (default `2`). They are spread evenly around it.
-- `length` — how many LEDs each comet spans (default `10`). A comet is
-  brightest in its middle and fades away at both ends.
-- `dot_size` — how many LEDs each of the five glowing dots covers. Leave it at
-  `0` (default) to size them from the strip length — about 5 LEDs on a
-  100-LED strip. The LEDs at a dot's edges are dimmer than its center.
-
-The two outermost dots sit right on the first and last LED, so they show as
-half dots marking each end of the strip.
+- `colors` — five dot colors as `[red, green, blue]` values. Dots take them in
+  order and start over every five dots. The default is the logo's blue,
+  violet, purple, pink and orange. On the [Web UI](../channels/webapi.md) modes
+  page each color has its own picker. Colors are corrected for how LEDs show
+  them, so the strip looks close to the colors you picked on screen. A wrong
+  entry falls back to that color's default, and a list that isn't exactly
+  five colors falls back to the whole default palette.
 
 ## Shared controls
 

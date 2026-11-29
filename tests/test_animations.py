@@ -185,104 +185,206 @@ def test_runner_wraps_after_first_pass():
     assert any(buffer[-3:])
 
 
-def pspixel_levels(anim, count, frame):
+def pspixel(count, **params):
+    anim = PSPixel(make_mode(speed=100), params)
+    anim._prepare(count)
+    return anim
+
+
+def pspixel_frame(count, frame=0, **params):
+    anim = PSPixel(make_mode(speed=100), params)
     buffer = bytearray(count * 3)
     anim.render(buffer, count, frame)
-    return [sum(buffer[i * 3 : i * 3 + 3]) for i in range(count)]
+    return [tuple(buffer[i * 3 : i * 3 + 3]) for i in range(count)]
 
 
-def test_pspixel_dot_width_scales_with_strip_length():
-    mode = make_mode(speed=100)
-    anim = PSPixel(mode, {"trails": 1, "length": 6})
-
-    levels = pspixel_levels(anim, 100, 0)
-
-    assert levels[49] > levels[48] > levels[47] > levels[46]
-    assert levels[51] < levels[50] < levels[49]
-    assert levels[52] < levels[51]
+def lit(pixel):
+    return sum(pixel) > 0
 
 
-def test_pspixel_edge_anchors_are_half_dots():
-    mode = make_mode(speed=100)
-    anim = PSPixel(mode, {"trails": 1, "length": 6})
+def red_share(grb):
+    g, r, b = grb
+    return r * 1000 // (g + r + b)
 
-    levels = pspixel_levels(anim, 100, 10)
 
-    assert levels[0] > levels[1] > levels[2] > levels[3]
-    assert levels[99] > levels[98] > levels[97] > levels[96]
+def test_pspixel_places_a_dot_every_10_leds():
+    assert pspixel(50)._anchors == [5, 15, 25, 35, 45]
+    assert pspixel(100)._anchors == [5 + 10 * k for k in range(10)]
+    assert pspixel(144)._anchors == [7 + 10 * k for k in range(14)]
+    assert pspixel(20)._anchors == [5, 15]
+
+
+def test_pspixel_short_strip_gets_one_centered_dot():
+    assert pspixel(5)._anchors == [2]
+    assert pspixel(9)._anchors == [4]
+
+
+def test_pspixel_comet_count_steps_at_3_5_7_segments():
+    comets = {20: 1, 30: 1, 40: 1, 50: 2, 60: 2, 70: 3, 90: 4, 100: 4, 144: 6, 300: 14}
+
+    for count, expected in comets.items():
+        assert pspixel(count)._comets == expected, count
+
+
+def test_pspixel_dot_is_3_leds_with_dark_gaps():
+    pixels = pspixel_frame(100)
+
+    for center in (5, 15, 35, 85):
+        assert not lit(pixels[center - 2])
+        assert lit(pixels[center - 1]) and lit(pixels[center]) and lit(pixels[center + 1])
+        assert not lit(pixels[center + 2])
+        assert sum(pixels[center]) > sum(pixels[center - 1])
+
+
+def test_pspixel_comet_is_5_leds_long():
+    pixels = pspixel_frame(30, 4)
+
+    assert not lit(pixels[7])
+    assert all(lit(pixels[i]) for i in range(8, 12))
+    assert not lit(pixels[12]) and not lit(pixels[13])
 
 
 def test_pspixel_comet_is_dim_at_both_ends():
-    mode = make_mode(speed=100)
-    anim = PSPixel(mode, {"trails": 1, "length": 6})
+    pixels = pspixel_frame(30, 4)
+    levels = [sum(pixels[i]) for i in range(8, 12)]
 
-    levels = pspixel_levels(anim, 60, 2)
-
-    assert levels[3] == max(levels[2:7])
-    assert levels[2] > levels[6]
-    assert levels[5] > levels[6]
-    assert levels[4] > levels[5]
+    assert max(levels) > levels[0]
+    assert max(levels) > levels[-1]
 
 
-def test_pspixel_trails_param_spreads_comets_around_strip():
-    mode = make_mode(speed=100)
-    one = PSPixel(mode, {"trails": 1, "length": 6})
-    two = PSPixel(mode, {"trails": 2, "length": 6})
+def test_pspixel_colors_cycle_every_5_dots():
+    pixels = pspixel_frame(100)
 
-    single = pspixel_levels(one, 60, 2)
-    double = pspixel_levels(two, 60, 2)
+    assert pixels[5] == pixels[55]
+    assert pixels[15] == pixels[65]
+    assert pixels[5] != pixels[15]
 
-    assert double[33] > single[33]
-    assert double[3] == single[3]
+
+def test_pspixel_default_dot_colors_are_distinct_on_leds():
+    pixels = pspixel_frame(50)
+    shares = [red_share(pixels[c]) for c in (5, 15, 25, 35, 45)]
+
+    assert all(later - earlier >= 100 for earlier, later in zip(shares, shares[1:]))
+    g, r, b = pixels[5]
+    assert b * 100 // (g + r + b) >= 70
+
+
+def test_pspixel_custom_colors_drive_dots():
+    colors = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [0, 255, 255]]
+
+    pixels = pspixel_frame(50, colors=colors)
+
+    g, r, b = pixels[5]
+    assert r > 0 and g == 0 and b == 0
+    g, r, b = pixels[15]
+    assert g > 0 and r == 0 and b == 0
+    g, r, b = pixels[25]
+    assert b > 0 and r == 0 and g == 0
+
+
+def test_pspixel_custom_colors_drive_comets():
+    pixels = pspixel_frame(30, 4, colors=[[0, 255, 0]] * 5)
+    comet = pixels[8:12]
+
+    assert all(lit(p) for p in comet)
+    assert all(r == 0 and b == 0 for g, r, b in comet)
+
+
+def test_pspixel_comet_color_blends_between_neighbor_dots():
+    colors = [[255, 0, 0], [0, 0, 255], [0, 0, 255], [0, 0, 255], [0, 0, 255]]
+
+    pixels = pspixel_frame(30, 4, colors=colors)
+
+    g, r, b = pixels[8]
+    assert r > 0 and b > 0 and g == 0
+    assert red_share(pixels[8]) > red_share(pixels[11])
+
+
+def test_pspixel_invalid_colors_fall_back_to_defaults():
+    defaults = pspixel_frame(50)
+
+    assert pspixel_frame(50, colors="red") == defaults
+    assert pspixel_frame(50, colors=[[255, 0, 0]] * 4) == defaults
+    mixed = pspixel_frame(50, colors=[[255, 0, 0], "x", [1, 2], [0, 0, 300], [True, 0, 0]])
+    assert mixed[15] == defaults[15]
+    assert mixed[25] == defaults[25]
+    assert mixed[45] == defaults[45]
+    g, r, b = mixed[35]
+    assert b > 0 and r == 0 and g == 0
 
 
 def test_pspixel_comet_moves_between_frames():
-    mode = make_mode(speed=100)
-    anim = PSPixel(mode, {"trails": 1, "length": 6})
-
-    first = pspixel_levels(anim, 60, 2)
-    second = pspixel_levels(anim, 60, 3)
-
-    assert first != second
+    assert pspixel_frame(50, 2) != pspixel_frame(50, 3)
 
 
-def test_pspixel_anchors_pulse_over_time():
-    mode = make_mode(speed=100)
-    anim = PSPixel(mode, {"trails": 1, "length": 6})
+def test_pspixel_dots_pulse_over_time():
+    assert pspixel_frame(50, 0)[15] != pspixel_frame(50, 20)[15]
 
-    first = pspixel_levels(anim, 60, 0)
-    later = pspixel_levels(anim, 60, 20)
 
-    assert first[29] != later[29]
+def test_pspixel_dot_at_peak_outshines_comet():
+    dot_peak = max(sum(pspixel_frame(30, f)[25]) for f in range(0, 120, 5))
+    comet_peak = max(sum(p) for p in pspixel_frame(30, 4)[8:12])
+
+    assert comet_peak > 0
+    assert dot_peak > comet_peak
 
 
 def test_pspixel_ignores_mode_color():
-    warm = PSPixel(make_mode(color=[255, 0, 0], speed=100), {"trails": 1, "length": 6})
-    cold = PSPixel(make_mode(color=[0, 0, 255], speed=100), {"trails": 1, "length": 6})
+    warm = PSPixel(make_mode(color=[255, 0, 0], speed=100), {})
+    cold = PSPixel(make_mode(color=[0, 0, 255], speed=100), {})
+    a = bytearray(150)
+    b = bytearray(150)
+    warm.render(a, 50, 2)
+    cold.render(b, 50, 2)
 
-    assert pspixel_levels(warm, 60, 2) == pspixel_levels(cold, 60, 2)
+    assert a == b
 
 
 def test_pspixel_applies_brightness():
-    full = PSPixel(make_mode(brightness=100, speed=100), {"trails": 1, "length": 6})
-    dim = PSPixel(make_mode(brightness=20, speed=100), {"trails": 1, "length": 6})
+    full = PSPixel(make_mode(brightness=100, speed=100), {})
+    dim = PSPixel(make_mode(brightness=20, speed=100), {})
+    a = bytearray(150)
+    b = bytearray(150)
+    full.render(a, 50, 2)
+    dim.render(b, 50, 2)
 
-    assert sum(pspixel_levels(dim, 60, 2)) < sum(pspixel_levels(full, 60, 2))
+    assert sum(b) < sum(a)
 
 
-def test_pspixel_default_params_render_whole_strip():
-    mode = make_mode(speed=100)
-    anim = PSPixel(mode, mode.params("pspixel"))
-
-    levels = pspixel_levels(anim, 144, 5)
-
-    assert all(level > 0 for level in levels)
-    assert anim.segmenting_compatible is False
+def test_pspixel_tiny_strip_does_not_crash():
+    for count in (1, 2, 5, 9):
+        pixels = pspixel_frame(count, 3)
+        assert len(pixels) == count
 
 
 def test_pspixel_registered_with_defaults():
-    from animations.registry import MODES
+    from animations.registry import MODES, load
     from defaults import DEFAULTS
 
-    assert MODES["pspixel"] is PSPixel
-    assert DEFAULTS["modes"]["pspixel"] == {"trails": 2, "length": 10, "dot_size": 0}
+    assert "pspixel" in MODES
+    assert load("pspixel") is PSPixel
+    assert DEFAULTS["modes"]["pspixel"] == {
+        "colors": [[59, 130, 246], [124, 92, 245], [179, 76, 224], [224, 82, 159], [242, 135, 74]],
+    }
+
+
+def test_registry_import_does_not_load_animation_modules():
+    import subprocess
+    import sys
+
+    code = (
+        "import sys; sys.path[:0] = ['src', 'lib']; "
+        "import animations.registry; "
+        "print(sorted(m for m in sys.modules if m.startswith('animations.')))"
+    )
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+
+    assert out.stdout.strip() == "['animations.registry']"
+
+
+def test_registry_load_returns_class_for_every_mode():
+    from animations.base import Animation
+    from animations.registry import MODES, load
+
+    for name in MODES:
+        assert issubclass(load(name), Animation)

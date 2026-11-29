@@ -142,3 +142,4 @@ helpers/release/
 certs/*.der
 certs/*.pem
 .DS_Store
+test.json

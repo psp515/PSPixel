@@ -18,6 +18,53 @@ after a power cut.
 | `blink` | Your chosen color flashing on and off. Speed controls how fast it blinks. |
 | `rainbow` | A rainbow that scrolls along the strip. Its speed and direction are adjustable, and it works with [segmenting](#segmenting). |
 | `runner` | A short trail of light that chases along the strip, brightest in the middle and fading at the ends. |
+| `pspixel` | The project logo brought to the strip: five glowing dots that breathe in turn on an otherwise dark strip, and comets running along it whose color shifts from blue to orange as they travel. |
+
+## PSPixel
+
+`pspixel` recreates the project logo on the strip and scales by simply
+repeating it:
+
+- a **dot of 3 LEDs every 10 LEDs**, centered on the strip (so a 50-LED strip
+  has 5 dots, 100 LEDs 10 dots, 144 LEDs 14 dots). A strip shorter than 10
+  LEDs gets one dot in the middle. The dots breathe in turn, and the LEDs at a
+  dot's edges are dimmer than its center;
+- **comets of 5 LEDs** running along the strip, more of them on longer strips
+  but not too many: one comet up to 40 LEDs, two from 50, three from 70, four
+  from 90, and one more for every further 20 LEDs. They are spread evenly
+  around the strip, and a comet's color blends between the colors of the dots
+  it passes.
+
+| Strip | Dots | Comets |
+|---|---|---|
+| 20 LEDs | 2 | 1 |
+| 50 LEDs | 5 | 2 |
+| 100 LEDs | 10 | 4 |
+| 144 LEDs | 14 | 6 |
+
+When the mode starts — after power-up, switching the LEDs on, or picking
+`pspixel` — the strip begins dark and a single comet runs the length of it, and each
+dot fades in as the comet passes over it. Once it reaches the end, the other comets join
+in and the animation runs normally. Changing settings while it's running
+doesn't replay this. The warm-up takes as long as one comet lap, so it follows
+`speed`: about 10 seconds on a 100-LED strip at `10`, but a couple of minutes
+at `1`.
+
+One setting lives under `modes.pspixel`:
+
+```json
+"pspixel": {
+  "colors": [[59, 130, 246], [124, 92, 245], [179, 76, 224], [224, 82, 159], [242, 135, 74]]
+}
+```
+
+- `colors` — five dot colors as `[red, green, blue]` values. Dots take them in
+  order and start over every five dots. The default is the logo's blue,
+  violet, purple, pink and orange. On the [Web UI](../channels/webapi.md) modes
+  page each color has its own picker. Colors are corrected for how LEDs show
+  them, so the strip looks close to the colors you picked on screen. A wrong
+  entry falls back to that color's default, and a list that isn't exactly
+  five colors falls back to the whole default palette.
 
 ## Shared controls
 
@@ -40,6 +87,7 @@ it.
 | `runner` | How fast the trail travels. `10` takes about 14 seconds to go once around a 144-LED strip; `100` sweeps it in under 2 seconds. |
 | `rainbow` | How fast the rainbow scrolls. `10` is roughly one full color cycle per second; `100` is strobe-fast. |
 | `blink` | How fast it flashes. `10` blinks a little slower than once a second; `100` blinks five times a second. |
+| `pspixel` | How fast the comets travel, in LEDs per second — same feel as `runner`. The dots breathe at a fixed rate. |
 
 Comfortable everyday values are around **5–20**.
 
@@ -47,7 +95,7 @@ Comfortable everyday values are around **5–20**.
 
 `color` is a single `[red, green, blue]` value (each 0–255) used by the
 color-driven modes — `static` fills the strip with it, `blink` flashes it, and
-`runner`'s trail takes it. `white` and `rainbow` ignore it.
+`runner`'s trail takes it. `white`, `rainbow` and `pspixel` ignore it.
 
 ### Direction
 

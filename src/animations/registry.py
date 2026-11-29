@@ -1,15 +1,14 @@
-from animations.off import Off
-from animations.white import White
-from animations.static import Static
-from animations.blink import Blink
-from animations.rainbow import Rainbow
-from animations.runner import Runner
-
 MODES = {
-    "off": Off,
-    "white": White,
-    "static": Static,
-    "blink": Blink,
-    "rainbow": Rainbow,
-    "runner": Runner,
+    "off": ("animations.off", "Off"),
+    "white": ("animations.white", "White"),
+    "static": ("animations.static", "Static"),
+    "blink": ("animations.blink", "Blink"),
+    "rainbow": ("animations.rainbow", "Rainbow"),
+    "runner": ("animations.runner", "Runner"),
+    "pspixel": ("animations.pspixel", "PSPixel"),
 }
+
+
+def load(name):
+    module, cls = MODES[name]
+    return getattr(__import__(module, None, None, (cls,)), cls)

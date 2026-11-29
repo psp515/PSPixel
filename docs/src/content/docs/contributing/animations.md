@@ -8,7 +8,7 @@ what each mode looks like and the user-facing controls, see
 [Animations](../animations/index.md).
 
 An **animation** is one lighting mode — `off`, `white`, `static`, `blink`,
-`rainbow`, `runner`. The `Renderer` (`src/renderer.py`) owns a single
+`rainbow`, `runner`, `pspixel`. The `Renderer` (`src/renderer.py`) owns a single
 `uasyncio` loop that
 picks the active animation, calls its `render()` once per frame, and writes the
 result to the NeoPixel strip. Modes never touch `neopixel`/hardware themselves;
@@ -92,10 +92,66 @@ Registered in `src/animations/registry.py`:
 | `blink` | `blink.py` | — | No | No | Flashes `mode.color` fully on, then fully off, alternating every `interval_ms`; `mode.speed` sets the half-period between `BLINK_MIN_MS` (100) and `BLINK_MAX_MS` (600) |
 | `rainbow` | `rainbow.py` | — | **Yes** | Yes | Precomputes a 256-step color wheel once; wipes the first rainbow frame in on startup, then scrolls it using `mode.speed` |
 | `runner` | `runner.py` | `length` | No | Yes | Trail of `length` pixels in `mode.color` chasing around the strip, brightest in the middle and fading to black at both ends; enters cleanly from the start of the strip. Renders at a fixed 30 ms frame rate with a sub-pixel (fixed-point) head position; `mode.speed` sets travel speed in LEDs/second |
+| `pspixel` | `pspixel.py` | `colors` | No | Yes | Logo animation on a dark strip: a pulsing 3-LED dot every `SEGMENT` (10) LEDs in the `colors` palette (logo colors by default, cycling every 5 dots) and 5-LED comets whose pixels take the gradient color between neighbouring dots, capped at `COMET_PEAK` (160/256) so the dots stay brightest. `mode.color` is ignored. Renders at a fixed 30 ms with a sub-pixel head like `runner` |
 
 `off`/`white`/`static`/`blink` opt out of segmenting because segmenting a solid
 fill produces the exact same output as rendering it across the whole strip.
-`runner` opts out because its trail is meant to travel the full strip.
+`runner` and `pspixel` opt out because their trails are meant to travel the
+full strip; `pspixel` already repeats its 10-LED segment itself.
+
+### `pspixel` internals
+
+`src/animations/pspixel.py`. Everything that depends on `count` is built once
+on the first `render()` call (`_prepare`), since `count` is stable for an
+instance's lifetime (a `leds.count` change makes the renderer build a new
+instance). Sizes are fixed — `DOT_RADIUS` 1 (3-LED dots) and `COMET_LENGTH` 5
+— and the strip scales by repeating `SEGMENT` (10) LED segments:
+
+- `_dots` — one dot center per segment, `segments = max(1, count // 10)`,
+  starting at `(count - segments * 10) // 2 + 5` so the leftover LEDs split
+  evenly between both ends; `count // 2` for strips under 10 LEDs. Dot `n`
+  uses palette color and pulse offset `n % 5` (`_dot_color`).
+- `_gradient` — a `count * 3` bytearray (RGB), one color per LED from
+  `_gradient_color`: `mix()` of dot `n`'s and dot `n + 1`'s colors across the
+  segment between them, held flat before the first and after the last dot.
+  Comets read their pixel colors from it.
+- `_blank` — a `count * 3` zero `bytes`, copied into the frame buffer with one
+  slice assignment each frame to clear it, so `render()` allocates nothing.
+- `_comets` / `_comet_gap` — `max(1, (segments - 1) // 2)` comets (one more at
+  3, 5, 7, … segments), heads spaced `_loop // _comets` apart, where `_loop` is
+  the strip length in `SUBPIXELS` (256 per LED) fixed point.
+- `_comet_length` — `COMET_LENGTH` capped at `count`.
+
+The palette is built once in `__init__` by `read_palette`: exactly 5 entries
+or the whole `PALETTE` default is used; each entry must pass `is_color`
+(3 numbers, bools rejected) or that slot takes its `PALETTE` default; each
+channel goes through `gamma()` — clamped to 0..255, then `c * c // 255`.
+Without the gamma step the logo's first three colors all have a near-full blue
+channel and look the same lavender-blue on WS2812s.
+
+`render()` has two phases, picked purely from `frame` (no extra state):
+while `frame * _speed < _loop` (the first comet hasn't finished one lap) it
+calls `_draw_warmup`: a single comet with its head at `frame * _speed`, drawn
+with `wrap=False` so its tail doesn't wrap onto the end of the strip, and only
+the dots whose center the head has already passed. Each of those fades in by
+`_reveal(center, head)` — 0..256, rising linearly over the `DOT_FADE`
+(= `COMET_LENGTH`) LEDs the head travels past the dot's center, multiplied into
+the pulse level — so a dot doesn't pop in at full pulse brightness. `_draw_dots`
+without `head` (running phase) draws every dot unfaded. After that, `_draw_running` draws every dot and all `_comets`.
+Comet 0's head is `frame * _speed % _loop` in both phases, so it carries on
+seamlessly; the others appear at their spacing. The renderer resets `frame` to
+`0` only when the mode name changes (including coming back from `off`), so a
+params change doesn't replay the warm-up.
+
+`build_pulse()` makes a 64-entry brightness table (eased triangle rising over
+`PULSE_RISE` steps, `PULSE_MIN`..255), advanced by `frame * PULSE_RATE >> 8`
+and offset per dot by `PULSE_OFFSET` steps, which gives the staggered
+breathing of the logo dots. `_comet_brightness` reuses `runner`'s trail shape
+— brightest at the middle of the trail, fading to nothing at both ends,
+peaking at `COMET_PEAK` — and each comet pixel takes the `_gradient` color of
+the LED it lands on. Dots and comets are written onto the cleared buffer with
+`_add`, which converts to the strip's GRB order and adds clamped to 255, so a
+comet passing a dot brightens it.
 
 ## Brightness and speed
 
@@ -113,6 +169,7 @@ Both are global `mode` fields, shared by all modes, and both are clamped to
 | `runner` | LEDs per second | `10` ≈ 14 s per lap of a 144-LED strip; `100` sweeps it in ~1.4 s |
 | `rainbow` | color-wheel steps (of 256) per 40 ms frame | `10` ≈ one full color cycle per second; `100` ≈ 10 cycles/s |
 | `blink` | inverse half-period, `interval_ms = max(100, 600 - speed * 5)` | `10` ≈ 0.9 Hz; `100` ≈ 5 Hz (floored at the 100 ms minimum) |
+| `pspixel` | LEDs per second | Same scale as `runner`; the anchor pulse is independent of `speed` |
 | `off`, `white`, `static` | unused | — |
 
 Changing either field rebuilds the animation instance without resetting
@@ -184,7 +241,8 @@ Nothing else needs to change: selecting `mode.current = "<name>"` (via any
 channel) makes the renderer pick it up automatically. Steps:
 
 1. Create `src/animations/<name>.py` from the template below.
-2. Register it in the `MODES` dict in `src/animations/registry.py`.
+2. Register it in the `MODES` dict in `src/animations/registry.py` as a
+   `(module, class)` string pair (see [Registering it](#registering-it)).
 3. Add a default params entry under `modes.<name>` in `DEFAULTS`
    (`src/defaults.py`) and in `config.dev.json`, even if it's just `{}`.
 
@@ -230,17 +288,18 @@ class MyMode(Animation):
 
 ```python
 # src/animations/registry.py
-from animations.mymode import MyMode
-
 MODES = {
-    "off": Off,
-    "white": White,
-    "static": Static,
-    "rainbow": Rainbow,
-    "runner": Runner,
-    "mymode": MyMode,
+    "off": ("animations.off", "Off"),
+    ...
+    "pspixel": ("animations.pspixel", "PSPixel"),
+    "mymode": ("animations.mymode", "MyMode"),
 }
 ```
+
+Entries are `(module, class)` strings, not imported classes: `load(name)`
+imports a mode's module only when the renderer first selects it. Unused modes
+never take heap, which matters because an MQTT TLS handshake needs ~33KB of
+contiguous free heap. Don't add module-top animation imports to the registry.
 
 ```python
 # src/defaults.py

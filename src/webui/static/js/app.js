@@ -20,7 +20,7 @@ function setPath(obj, path, value) {
   }
   let node = obj;
   for (let i = 0; i < keys.length - 1; i++) {
-    node[keys[i]] = node[keys[i]] || {};
+    node[keys[i]] = node[keys[i]] || (/^\d+$/.test(keys[i + 1]) ? [] : {});
     node = node[keys[i]];
   }
   node[keys[keys.length - 1]] = value;

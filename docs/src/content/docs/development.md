@@ -95,6 +95,20 @@ Then, matching `.github/workflows/ci.yml` (lint → build → test → installer
 To actually try a change on hardware, copy the edited files onto the device
 as described in [Manual setup](setup.md) — there's no build step in between.
 
+To try a single animation on hardware without the rest of the app (no Wi-Fi,
+MQTT, Web UI or `config.json`), edit the settings at the top of
+`helpers/mode_tester.py` (`MODE`, `PARAMS`, `COUNT`, `PIN`, `BRIGHTNESS`,
+`SPEED`, `COLOR`) and run it with `src/` already on the device:
+
+```
+mpremote run helpers/mode_tester.py
+```
+
+It prints free heap after loading the mode and the average `render()` time
+against the frame budget (`interval_ms`) every few seconds. Ctrl-C stops it
+and turns the strip off. Direction and segmenting are applied by the
+`Renderer`, so the tester doesn't show them.
+
 ### Libraries in use
 
 - `uasyncio` — the only concurrency model; no `_thread`, no second core.

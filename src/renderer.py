@@ -4,7 +4,7 @@ import machine
 import neopixel
 
 from animations.off import Off
-from animations.registry import MODES
+from animations.registry import MODES, load
 
 SEGMENT_LENGTH_MIN = 2
 
@@ -41,7 +41,7 @@ class Renderer:
             name = self._mode_name()
         self.logger.debug("renderer", "mode -> {0}", name)
         params = self.state.mode.params(name)
-        anim = MODES[name](self.state.mode, params)
+        anim = load(name)(self.state.mode, params)
         if isinstance(anim, Off):
             anim.fade_from(self.np.buf, self.count)
         return anim

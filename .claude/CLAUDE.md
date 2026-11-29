@@ -44,6 +44,7 @@ PSPixel — a MicroPython ARGB LED controller. (The GitHub repo slug stays
   - static color mode
   - rainbow effect
   - running few leds around the LEDS
+  - pspixel mode - the project logo on the strip: dark base, a pulsing 3-LED dot every 10 LEDs (5 colors cycling), 5-LED comets — one more at 3, 5, 7, … segments
 - on / off function for device LEDS
 
 ### Future directions
@@ -76,6 +77,9 @@ If introducing helpfull abstraction will not be problematic it is advised to app
 - Single `uasyncio` event loop on core 0. Do NOT use `_thread` or core 1.
 - Animation modes live in `src/animations/`, one class/function per mode, registered in
   a mode table (dict/list). Adding a new animation must not require touching the core loop.
+  The table (`src/animations/registry.py`) holds `(module, class)` strings and
+  `load(name)` imports a mode only when selected — never import animation modules
+  eagerly, unused modes' bytecode would eat heap needed by the MQTT TLS handshake.
 - IR receiver: pin IRQ records edge timestamps only. ISRs must not allocate memory,
   print, or decode. NEC decoding happens later in a uasyncio task
   (pattern: Peter Hinch `micropython_ir`).

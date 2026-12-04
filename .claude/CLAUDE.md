@@ -45,6 +45,7 @@ PSPixel — a MicroPython ARGB LED controller. (The GitHub repo slug stays
   - rainbow effect
   - running few leds around the LEDS
   - pspixel mode - the project logo on the strip: dark base, a pulsing 3-LED dot every 10 LEDs (5 colors cycling), 5-LED comets — one more at 3, 5, 7, … segments
+  - fairy lights mode - Christmas-tree lights: configurable list of 1–8 hex colors repeated LED by LED (default red/green/blue/orange), each LED breathing out of sync; starts by lighting LEDs one by one in scattered order
 - on / off function for device LEDS
 
 ### Future directions

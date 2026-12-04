@@ -13,10 +13,7 @@ class Blink(Animation):
         self._r = color[0]
         self._g = color[1]
         self._b = color[2]
-        speed = mode.speed
-        if speed < 1:
-            speed = 1
-        half_period = BLINK_MAX_MS - speed * 5
+        half_period = BLINK_MAX_MS - self.speed * 5
         if half_period < BLINK_MIN_MS:
             half_period = BLINK_MIN_MS
         self.interval_ms = half_period

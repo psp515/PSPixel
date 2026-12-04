@@ -6,10 +6,6 @@ class Rainbow(Animation):
 
     def __init__(self, mode, params):
         super().__init__(mode, params)
-        speed = mode.speed
-        if speed < 1:
-            speed = 1
-        self._speed = speed
         self._wheel = bytearray(768)
         for pos in range(256):
             if pos < 85:
@@ -36,7 +32,7 @@ class Rainbow(Animation):
         scroll = frame - self.wipe_frames(count)
         if scroll < 0:
             scroll = 0
-        offset = scroll * self._speed
+        offset = scroll * self.speed
         for i in range(count):
             src = (((i * 256) // count + offset) & 255) * 3
             dst = i * 3

@@ -160,10 +160,63 @@ function updateCollapsible(checkbox) {
   if (target) target.hidden = !checkbox.checked;
 }
 
+function initColorList(container, initial) {
+  const key = container.dataset.colorList;
+  const max = Number(container.dataset.max) || 8;
+  const colors = (Array.isArray(initial) ? initial : []).map((c) =>
+    Array.isArray(c) ? rgbToHex(c) : String(c)
+  );
+  if (colors.length === 0) colors.push("#ffffff");
+
+  function render() {
+    container.innerHTML = "";
+    colors.forEach((color, index) => {
+      const row = document.createElement("div");
+      row.className = "field";
+      const label = document.createElement("span");
+      label.textContent = "Color " + (index + 1);
+      const input = document.createElement("input");
+      input.type = "color";
+      input.value = color;
+      input.addEventListener("input", () => {
+        colors[index] = input.value;
+      });
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "secondary";
+      remove.textContent = "×";
+      remove.setAttribute("aria-label", "Remove color " + (index + 1));
+      remove.disabled = colors.length <= 1;
+      remove.addEventListener("click", () => {
+        colors.splice(index, 1);
+        render();
+      });
+      row.append(label, input, remove);
+      container.appendChild(row);
+    });
+    const add = document.createElement("button");
+    add.type = "button";
+    add.className = "secondary";
+    add.textContent = "+ Color";
+    add.disabled = colors.length >= max;
+    add.addEventListener("click", () => {
+      colors.push(colors[colors.length - 1]);
+      render();
+    });
+    container.appendChild(add);
+  }
+
+  render();
+  return { key, values: () => colors.slice() };
+}
+
 function initFormPage(formId, state) {
   const form = document.getElementById(formId);
   if (!form) return;
   const inputs = form.querySelectorAll("[data-key]");
+  const colorLists = Array.from(form.querySelectorAll("[data-color-list]")).map((el) =>
+    initColorList(el, getPath(state, el.dataset.colorList))
+  );
 
   inputs.forEach((input) => {
     const value = getPath(state, input.dataset.key);
@@ -197,6 +250,7 @@ function initFormPage(formId, state) {
       }
       setPath(patch, input.dataset.key, value);
     });
+    colorLists.forEach((list) => setPath(patch, list.key, list.values()));
     postPatch(patch).then(() => showBanner("Saved"));
   });
 }

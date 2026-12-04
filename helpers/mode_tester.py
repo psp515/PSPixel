@@ -19,10 +19,11 @@ if "src" not in sys.path:
 import machine
 import neopixel
 
-from animations.registry import load
+from animations.registry import MODES, load
+from defaults import DEFAULTS
 
-MODE = "pspixel"
-PARAMS = {}
+MODE = None
+PARAMS = None
 COUNT = 100
 PIN = 0
 BRIGHTNESS = 50
@@ -32,24 +33,43 @@ SECONDS = 0
 REPORT_MS = 3000
 
 
+def build_params(mode):
+    params = dict(DEFAULTS["modes"].get(mode, {}))
+    if PARAMS:
+        params.update(PARAMS)
+    return params
+
+
 class TestMode:
-    current = MODE
     on = True
     brightness = BRIGHTNESS
     speed = SPEED
     color = COLOR
 
+    def __init__(self, mode, params):
+        self.current = mode
+        self._params = params
+
+    def limits(self, name):
+        limits = DEFAULTS["leds"][name]
+        return (limits["min"], limits["max"])
+
     def params(self, name=None):
-        return PARAMS
+        return self._params
 
 
 def main():
+    mode = MODE or DEFAULTS["mode"]["current"]
+    if mode not in MODES:
+        print("unknown mode", mode, "- available:", ", ".join(MODES))
+        return
+    params = build_params(mode)
     np = neopixel.NeoPixel(machine.Pin(PIN), COUNT)
     gc.collect()
     before = gc.mem_free()
-    anim = load(MODE)(TestMode(), PARAMS)
+    anim = load(mode)(TestMode(mode, params), params)
     gc.collect()
-    print("mode", MODE, "params", PARAMS, "leds", COUNT)
+    print("mode", mode, "params", params, "leds", COUNT)
     print("free memory", gc.mem_free(), "(load + init used", before - gc.mem_free(), "bytes)")
 
     frame = 0

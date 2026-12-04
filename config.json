@@ -1,27 +1,102 @@
 {
-    "device": {"name": "PSPixel"},
+    "device": {
+        "name": "PSPixel"
+    },
     "leds": {
         "count": 144,
         "pin": 0,
-        "on_after_boot": true
+        "on_after_boot": true,
+        "segmenting": {
+            "enabled": false,
+            "length": 2
+        },
+        "speed": {
+            "min": 5,
+            "max": 70
+        },
+        "brightness": {
+            "min": 10,
+            "max": 100
+        }
     },
     "mode": {
         "current": "static",
         "brightness": 50,
         "speed": 10,
         "on": true,
-        "color": [255, 120, 30],
+        "color": [
+            255,
+            120,
+            30
+        ],
         "direction": "forward"
     },
     "modes": {
+        "off": {
+            "fade_ms": 600
+        },
         "white": {},
         "static": {},
+        "blink": {},
         "rainbow": {},
-        "runner": {"length": 5},
-        "pspixel": {"colors": [[59, 130, 246], [124, 92, 245], [179, 76, 224], [224, 82, 159], [242, 135, 74]]}
+        "runner": {
+            "length": 5
+        },
+        "pspixel": {
+            "colors": [
+                [
+                    59,
+                    130,
+                    246
+                ],
+                [
+                    124,
+                    92,
+                    245
+                ],
+                [
+                    179,
+                    76,
+                    224
+                ],
+                [
+                    224,
+                    82,
+                    159
+                ],
+                [
+                    242,
+                    135,
+                    74
+                ]
+            ]
+        },
+        "fairy": {
+            "colors": [
+                "#ff0000",
+                "#00ff00",
+                "#0000ff",
+                "#ff8000"
+            ]
+        }
     },
-    "network": {"wifi": {"ssid": "", "password": ""}},
+    "network": {
+        "wifi": {
+            "ssid": "",
+            "password": ""
+        },
+        "ap": {
+            "ssid": "PSPixel",
+            "password": "Pico123456!",
+            "retry_interval": 120,
+            "retry_quiet_period": 60
+        }
+    },
+    "webapi": {
+        "wifi_access": true
+    },
     "mqtt": {
+        "enabled": true,
         "server": "",
         "port": 1883,
         "user": "",
@@ -30,11 +105,29 @@
         "use_single_topic_for_state_update": false,
         "ssl": false,
         "ssl_params": {},
-        "certificate": {"validate": false, "name": ""},
+        "certificate": {
+            "validate": false,
+            "name": ""
+        },
         "ntp_host": "pool.ntp.org"
     },
-    "logging": {"enabled": false, "level": "info"},
-    "button": {"pin": 3},
-    "ir": {"pin": 2},
-    "watchdog": {"enabled": true}
+    "system": {
+        "default_mode": "normal",
+        "boot_to_config": false
+    },
+    "logging": {
+        "enabled": false,
+        "level": "info"
+    },
+    "button": {
+        "pin": 3,
+        "enabled": true
+    },
+    "ir": {
+        "pin": 2,
+        "enabled": true
+    },
+    "watchdog": {
+        "enabled": true
+    }
 }

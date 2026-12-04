@@ -8,7 +8,7 @@ what each mode looks like and the user-facing controls, see
 [Animations](../animations/index.md).
 
 An **animation** is one lighting mode — `off`, `white`, `static`, `blink`,
-`rainbow`, `runner`, `pspixel`. The `Renderer` (`src/renderer.py`) owns a single
+`rainbow`, `runner`, `pspixel`, `fairy`. The `Renderer` (`src/renderer.py`) owns a single
 `uasyncio` loop that
 picks the active animation, calls its `render()` once per frame, and writes the
 result to the NeoPixel strip. Modes never touch `neopixel`/hardware themselves;
@@ -38,7 +38,7 @@ class Animation:
 - `interval_ms` — delay between frames; the renderer sleeps this long after
   each `render()` call. Override per-class, or mutate it at runtime — `Static`
   drops to `WIPE_INTERVAL_MS` (30) during its startup wipe and back to 500 once
-  done; `Runner` renders at a fixed 30 ms and folds `mode.speed` into its
+  done; `Runner` renders at a fixed 30 ms and folds `self.speed` into its
   per-frame step instead.
 - `segmenting_compatible` — whether this mode may be split into repeating
   `leds.segmenting.length`-LED blocks when segmenting is enabled; see
@@ -89,33 +89,45 @@ Registered in `src/animations/registry.py`:
 | `off` | `off.py` | `fade_ms` (default `600`) | No | **No** | Fades whatever was last displayed down to black over `fade_ms`, using an eased (quadratic) curve, then holds all pixels off. Entered whenever `mode.on` is `False` or an unknown mode is selected. |
 | `white` | `white.py` | — | No | Yes (startup only) | `Static` subclass with the color pinned to white (`mode.color` ignored); same wipe-in startup |
 | `static` | `static.py` | — | No | Yes (startup only) | Solid `mode.color`; starts with a gradient wipe-in, LED by LED from one end (see [Startup wipe](#startup-wipe)), then settles at `interval_ms=500` |
-| `blink` | `blink.py` | — | No | No | Flashes `mode.color` fully on, then fully off, alternating every `interval_ms`; `mode.speed` sets the half-period between `BLINK_MIN_MS` (100) and `BLINK_MAX_MS` (600) |
-| `rainbow` | `rainbow.py` | — | **Yes** | Yes | Precomputes a 256-step color wheel once; wipes the first rainbow frame in on startup, then scrolls it using `mode.speed` |
-| `runner` | `runner.py` | `length` | No | Yes | Trail of `length` pixels in `mode.color` chasing around the strip, brightest in the middle and fading to black at both ends; enters cleanly from the start of the strip. Renders at a fixed 30 ms frame rate with a sub-pixel (fixed-point) head position; `mode.speed` sets travel speed in LEDs/second |
+| `blink` | `blink.py` | — | No | No | Flashes `mode.color` fully on, then fully off, alternating every `interval_ms`; `self.speed` sets the half-period, `BLINK_MAX_MS - speed * 5` floored at `BLINK_MIN_MS` (100) |
+| `rainbow` | `rainbow.py` | — | **Yes** | Yes | Precomputes a 256-step color wheel once; wipes the first rainbow frame in on startup, then scrolls it using `self.speed` |
+| `runner` | `runner.py` | `length` | No | Yes | Trail of `length` pixels in `mode.color` chasing around the strip, brightest in the middle and fading to black at both ends; enters cleanly from the start of the strip. Renders at a fixed 30 ms frame rate with a sub-pixel (fixed-point) head position; `self.speed` sets travel speed in LEDs/second |
 | `pspixel` | `pspixel.py` | `colors` (5 × `[r, g, b]`) | No | Yes | Logo animation on a dark strip: one 3-LED dot per `SEGMENT` (10) LEDs and `max(1, (segments - 1) // 2)` 5-LED comets, all sizes fixed. `colors` is validated and gamma-corrected (`c * c // 255`) once in `__init__`; dot `n` takes color/pulse offset `n % 5`, comet pixels read a per-LED gradient between neighbouring dot colors, built once in `_prepare`. First lap (`frame * speed < strip length`) is a warm-up: one non-wrapping comet, dots fading in as it passes. `mode.color` is ignored; sub-pixel comet heads at a fixed 30 ms like `runner` |
+| `fairy` | `fairy.py` | `colors` (1–8 hex strings) | No | Yes | Fairy lights: LED `i` takes `palette[i % n]`. `colors` is parsed (`palette.hex_color`) and gamma-corrected once in `__init__`; invalid entries are skipped, an empty result falls back to `DEFAULT_COLORS`. `_prepare` fills three `bytearray`s from a 16-bit LCG: per-LED start frame (spread over `STARTUP_FRAMES`, ~1.5 s), breath phase and rate (`RATE_MIN`..`RATE_MIN + RATES - 1`). An LED stays dark until its start frame, fades in linearly over `FADE_FRAMES`, then reads a 64-step cosine breath table (`BREATH_MIN`..255). Breath position is kept modulo the cycle so `render()` stays in small ints. Fixed 40 ms frames; `mode.color` ignored |
 
 `off`/`white`/`static`/`blink` opt out of segmenting because segmenting a solid
 fill produces the exact same output as rendering it across the whole strip.
 `runner` and `pspixel` opt out because their trails are meant to travel the
-full strip; `pspixel` already repeats its 10-LED segment itself.
+full strip; `pspixel` already repeats its 10-LED segment itself. `fairy`
+already repeats its color list per LED.
 
 ## Brightness and speed
 
 Both are global `mode` fields, shared by all modes, and both are clamped to
 **1-100** by `StateManager` (`MODE_RANGES` in `src/state.py`).
 
-- **`mode.brightness` (1-100)** is a percentage scale applied to the whole
-  frame by `apply_brightness`. `100` writes raw colors unchanged; lower values
-  scale every channel down linearly. `off` ignores it.
-- **`mode.speed` (1-100)** is a raw rate, *not* a percentage — each mode
-  interprets it with its own unit:
+Modes never read `mode.speed` / `mode.brightness` directly.
+`Animation.__init__` maps both once through `scale(value, limits)` in
+`src/animations/base.py` — `low + (value - 1) * (high - low) // 99` — using
+`mode.limits("speed")` / `mode.limits("brightness")`, which read
+`leds.speed` / `leds.brightness` `{min, max}` from config (falling back to
+`DEFAULTS`: speed 5–70, brightness 10–100). The renderer rebuilds the
+animation on every state change, so limit edits apply live.
+
+- **`self.brightness`** is a percentage scale applied to the whole frame by
+  `apply_brightness`. `100` writes raw colors unchanged; lower values scale
+  every channel down linearly. `off` ignores it.
+- **`self.speed`** is a raw rate, *not* a percentage — each mode interprets it
+  with its own unit (the Feel column is for the user-facing `mode.speed` with
+  the default limits, where `10` maps to `10` and `100` to `70`):
 
 | Mode | Unit | Feel |
 |---|---|---|
-| `runner` | LEDs per second | `10` ≈ 14 s per lap of a 144-LED strip; `100` sweeps it in ~1.4 s |
-| `rainbow` | color-wheel steps (of 256) per 40 ms frame | `10` ≈ one full color cycle per second; `100` ≈ 10 cycles/s |
-| `blink` | inverse half-period, `interval_ms = max(100, 600 - speed * 5)` | `10` ≈ 0.9 Hz; `100` ≈ 5 Hz (floored at the 100 ms minimum) |
+| `runner` | LEDs per second | `10` ≈ 14 s per lap of a 144-LED strip; `100` sweeps it in ~2 s |
+| `rainbow` | color-wheel steps (of 256) per 40 ms frame | `10` ≈ one full color cycle per second; `100` ≈ 7 cycles/s |
+| `blink` | inverse half-period, `interval_ms = max(100, 600 - speed * 5)` | `10` ≈ 0.9 Hz; `100` ≈ 2 Hz (250 ms half-period) |
 | `pspixel` | LEDs per second | Same formula as `runner` (`10` ≈ 10 LEDs/s); the dot pulse doesn't depend on `speed` |
+| `fairy` | breath-cycle units per 40 ms frame, `speed * SPEED_UNIT * rate` of a `64 * 256` cycle | `10` ≈ 2.3–4.1 s per breath (per-LED rate); `100` ≈ 0.35–0.6 s; start-up length is fixed |
 | `off`, `white`, `static` | unused | — |
 
 Changing either field rebuilds the animation instance without resetting
@@ -199,7 +211,7 @@ from animations.base import Animation
 
 
 class MyMode(Animation):
-    interval_ms = 40  # ms between frames; override or compute from mode.speed
+    interval_ms = 40  # ms between frames; override or compute from self.speed
 
     def __init__(self, mode, params):
         super().__init__(mode, params)
@@ -225,7 +237,9 @@ class MyMode(Animation):
 - Call `self.apply_brightness(buffer, count)` as the last line of `render()`
   once you've written raw colors — it's not automatic. Skip it only if your
   mode is producing final, already-scaled output directly (see `off`).
-- Read `mode.speed` / `params` defensively with `.get(...)` and a default;
+- Use `self.speed` / `self.brightness` (already mapped through the limits), never
+  `mode.speed` / `mode.brightness`.
+- Read `params` defensively with `.get(...)` and a default;
   clamp anything that could be `0` or negative before using it as a divisor.
 - Keep `render()` allocation-free and branch-light — it runs on a
   memory-constrained MicroPython board, once per `interval_ms`.

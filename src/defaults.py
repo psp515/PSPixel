@@ -5,6 +5,8 @@ DEFAULTS = {
         "pin": 0,
         "on_after_boot": True,
         "segmenting": {"enabled": False, "length": 2},
+        "speed": {"min": 5, "max": 70},
+        "brightness": {"min": 10, "max": 100},
     },
     "mode": {
         "current": "static",
@@ -22,6 +24,7 @@ DEFAULTS = {
         "rainbow": {},
         "runner": {"length": 5},
         "pspixel": {"colors": [[59, 130, 246], [124, 92, 245], [179, 76, 224], [224, 82, 159], [242, 135, 74]]},
+        "fairy": {"colors": ["#ff0000", "#00ff00", "#0000ff", "#ff8000"]},
     },
     "network": {
         "wifi": {"ssid": "", "password": ""},

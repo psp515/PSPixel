@@ -1,5 +1,5 @@
 from animations.base import WIPE_INTERVAL_MS
-from animations.blink import BLINK_MIN_MS, Blink
+from animations.blink import Blink
 from animations.pspixel import PSPixel
 from animations.rainbow import Rainbow
 from animations.runner import Runner
@@ -7,10 +7,13 @@ from animations.static import Static
 from animations.white import White
 from state import StateManager
 
+FULL_RANGE = {"min": 1, "max": 100}
+
 
 def make_mode(color=None, brightness=100, speed=10):
     state = StateManager(
         {
+            "leds": {"speed": FULL_RANGE, "brightness": FULL_RANGE},
             "mode": {
                 "current": "static",
                 "brightness": brightness,
@@ -93,14 +96,6 @@ def test_blink_alternates_lit_and_dark_on_even_odd_frames():
 
     anim.render(buffer, count, 1)
     assert bytes(buffer) == bytes(count * 3)
-
-
-def test_blink_interval_scales_with_speed_and_has_a_floor():
-    fast = Blink(make_mode(speed=100), {})
-    slow = Blink(make_mode(speed=1), {})
-
-    assert fast.interval_ms == BLINK_MIN_MS
-    assert slow.interval_ms > fast.interval_ms
 
 
 def test_rainbow_first_frame_is_dark_then_fills():

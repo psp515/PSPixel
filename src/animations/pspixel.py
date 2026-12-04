@@ -1,4 +1,5 @@
 from animations.base import Animation
+from animations.palette import gamma, is_color
 
 FRAME_MS = 30
 SUBPIXELS = 256
@@ -23,20 +24,6 @@ PULSE_RISE = 29
 PULSE_RATE = 145
 PULSE_OFFSET = 9
 PULSE_MIN = 128
-
-
-def is_color(color):
-    if not isinstance(color, (list, tuple)) or len(color) != 3:
-        return False
-    for value in color:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            return False
-    return True
-
-
-def gamma(value):
-    value = max(0, min(255, int(value)))
-    return value * value // 255
 
 
 def read_palette(colors):
@@ -76,7 +63,7 @@ class PSPixel(Animation):
     def __init__(self, mode, params):
         super().__init__(mode, params)
         self._palette = read_palette(params.get("colors"))
-        self._speed = max(1, mode.speed * SUBPIXELS * FRAME_MS // 1000)
+        self._step = self.speed * SUBPIXELS * FRAME_MS // 1000
         self._pulse = build_pulse()
         self._gradient = None
 
@@ -173,7 +160,7 @@ class PSPixel(Animation):
         if self._gradient is None:
             self._prepare(count)
         buffer[:] = self._blank
-        travelled = frame * self._speed
+        travelled = frame * self._step
         if travelled < self._loop:
             self._draw_warmup(buffer, count, frame, travelled)
         else:

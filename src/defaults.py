@@ -22,6 +22,7 @@ DEFAULTS = {
         "rainbow": {},
         "runner": {"length": 5},
         "pspixel": {"colors": [[59, 130, 246], [124, 92, 245], [179, 76, 224], [224, 82, 159], [242, 135, 74]]},
+        "fairy": {"colors": ["#ff0000", "#00ff00", "#0000ff", "#ff8000"]},
     },
     "network": {
         "wifi": {"ssid": "", "password": ""},

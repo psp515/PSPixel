@@ -6,6 +6,7 @@ MODES = {
     "rainbow": ("animations.rainbow", "Rainbow"),
     "runner": ("animations.runner", "Runner"),
     "pspixel": ("animations.pspixel", "PSPixel"),
+    "fairy": ("animations.fairy", "Fairy"),
 }
 
 

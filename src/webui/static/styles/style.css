@@ -239,6 +239,14 @@ h2 + .subsection {
   flex: 1;
 }
 
+.color-list .field button {
+  padding: 0.3rem 0.7rem;
+}
+
+.color-list > button {
+  margin-top: 0.5rem;
+}
+
 .field input[type="text"],
 .field input[type="password"],
 .field input[type="number"],

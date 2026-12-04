@@ -1,6 +1,7 @@
 WIPE_INTERVAL_MS = 30
 WIPE_EDGE = 6
 WIPE_STEPS = 40
+MAX_SPEED = 70
 
 
 class Animation:
@@ -10,6 +11,7 @@ class Animation:
     def __init__(self, mode, params):
         self.mode = mode
         self.params = params
+        self.speed = max(1, mode.speed * MAX_SPEED // 100)
 
     def render(self, buffer, count, frame):
         pass

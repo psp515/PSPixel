@@ -17,10 +17,7 @@ class Runner(Animation):
         if length < 1:
             length = 1
         self._length = length
-        speed = mode.speed
-        if speed < 1:
-            speed = 1
-        self._step = max(1, speed * 256 * FRAME_MS // 1000)
+        self._step = self.speed * 256 * FRAME_MS // 1000
         self._span = length * 256
         self._half = self._span // 2
         self._zeros = None

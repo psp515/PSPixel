@@ -50,6 +50,10 @@ class TestMode:
         self.current = mode
         self._params = params
 
+    def limits(self, name):
+        limits = DEFAULTS["leds"][name]
+        return (limits["min"], limits["max"])
+
     def params(self, name=None):
         return self._params
 

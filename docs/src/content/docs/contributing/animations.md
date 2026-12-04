@@ -106,24 +106,28 @@ already repeats its color list per LED.
 Both are global `mode` fields, shared by all modes, and both are clamped to
 **1-100** by `StateManager` (`MODE_RANGES` in `src/state.py`).
 
-- **`mode.brightness` (1-100)** is a percentage scale applied to the whole
-  frame by `apply_brightness`. `100` writes raw colors unchanged; lower values
-  scale every channel down linearly. `off` ignores it.
-- **`mode.speed` (1-100)** is never read by modes directly. `Animation.__init__`
-  scales it once into **`self.speed = max(1, mode.speed * MAX_SPEED // 100)`**
-  (`MAX_SPEED = 70` in `src/animations/base.py`), so the user's `100` runs
-  at what used to be `70` and every mode tops out at a watchable pace. Tune
-  `MAX_SPEED` to make all modes faster or slower at once. `self.speed` is a
-  raw rate, *not* a percentage — each mode interprets it with its own unit
-  (the Feel column is for the user-facing `mode.speed`):
+Modes never read `mode.speed` / `mode.brightness` directly.
+`Animation.__init__` maps both once through `scale(value, limits)` in
+`src/animations/base.py` — `low + (value - 1) * (high - low) // 99` — using
+`mode.limits("speed")` / `mode.limits("brightness")`, which read
+`leds.speed` / `leds.brightness` `{min, max}` from config (falling back to
+`DEFAULTS`: speed 5–70, brightness 10–100). The renderer rebuilds the
+animation on every state change, so limit edits apply live.
+
+- **`self.brightness`** is a percentage scale applied to the whole frame by
+  `apply_brightness`. `100` writes raw colors unchanged; lower values scale
+  every channel down linearly. `off` ignores it.
+- **`self.speed`** is a raw rate, *not* a percentage — each mode interprets it
+  with its own unit (the Feel column is for the user-facing `mode.speed` with
+  the default limits, where `10` maps to `10` and `100` to `70`):
 
 | Mode | Unit | Feel |
 |---|---|---|
-| `runner` | LEDs per second | `10` ≈ 21 s per lap of a 144-LED strip; `100` sweeps it in ~2 s |
-| `rainbow` | color-wheel steps (of 256) per 40 ms frame | `10` ≈ one full color cycle per 1.5 s; `100` ≈ 7 cycles/s |
+| `runner` | LEDs per second | `10` ≈ 14 s per lap of a 144-LED strip; `100` sweeps it in ~2 s |
+| `rainbow` | color-wheel steps (of 256) per 40 ms frame | `10` ≈ one full color cycle per second; `100` ≈ 7 cycles/s |
 | `blink` | inverse half-period, `interval_ms = max(100, 600 - speed * 5)` | `10` ≈ 0.9 Hz; `100` ≈ 2 Hz (250 ms half-period) |
-| `pspixel` | LEDs per second | Same formula as `runner` (`10` ≈ 7 LEDs/s); the dot pulse doesn't depend on `speed` |
-| `fairy` | breath-cycle units per 40 ms frame, `speed * SPEED_UNIT * rate` of a `64 * 256` cycle | `10` ≈ 3.3–5.9 s per breath (per-LED rate); `100` ≈ 0.35–0.6 s; start-up length is fixed |
+| `pspixel` | LEDs per second | Same formula as `runner` (`10` ≈ 10 LEDs/s); the dot pulse doesn't depend on `speed` |
+| `fairy` | breath-cycle units per 40 ms frame, `speed * SPEED_UNIT * rate` of a `64 * 256` cycle | `10` ≈ 2.3–4.1 s per breath (per-LED rate); `100` ≈ 0.35–0.6 s; start-up length is fixed |
 | `off`, `white`, `static` | unused | — |
 
 Changing either field rebuilds the animation instance without resetting
@@ -233,7 +237,8 @@ class MyMode(Animation):
 - Call `self.apply_brightness(buffer, count)` as the last line of `render()`
   once you've written raw colors — it's not automatic. Skip it only if your
   mode is producing final, already-scaled output directly (see `off`).
-- Use `self.speed` (already scaled and at least `1`), never `mode.speed`.
+- Use `self.speed` / `self.brightness` (already mapped through the limits), never
+  `mode.speed` / `mode.brightness`.
 - Read `params` defensively with `.get(...)` and a default;
   clamp anything that could be `0` or negative before using it as a divisor.
 - Keep `render()` allocation-free and branch-light — it runs on a

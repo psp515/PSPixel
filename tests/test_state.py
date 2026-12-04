@@ -292,3 +292,40 @@ def test_update_coerces_boot_to_config_to_bool():
     state.update({"system": {"boot_to_config": 1}})
 
     assert state.get("system", "boot_to_config") is True
+
+
+def test_validate_leds_clamps_speed_and_brightness_limits():
+    result = _validate_leds(
+        {}, {"speed": {"min": 0, "max": 250}, "brightness": {"min": 10.7, "max": 100}}, logger=None
+    )
+
+    assert result["speed"] == {"min": 1, "max": 100}
+    assert result["brightness"] == {"min": 10, "max": 100}
+
+
+def test_validate_leds_ignores_non_numeric_limits():
+    result = _validate_leds({}, {"speed": {"min": True, "max": "fast"}}, logger=None)
+
+    assert result["speed"] == {}
+
+
+def test_validate_leds_lowers_min_above_max():
+    result = _validate_leds({}, {"brightness": {"min": 80, "max": 40}}, logger=None)
+
+    assert result["brightness"] == {"min": 40, "max": 40}
+
+
+def test_validate_leds_checks_partial_limit_against_current_value():
+    data = {"leds": {"speed": {"min": 30, "max": 70}}}
+
+    result = _validate_leds(data, {"speed": {"max": 20}}, logger=None)
+
+    assert result["speed"] == {"min": 20, "max": 20}
+
+
+def test_update_saves_valid_limits():
+    state = StateManager({"leds": {"count": 10, "speed": {"min": 5, "max": 70}}})
+
+    state.update({"leds": {"speed": {"max": 90}}})
+
+    assert state["leds"]["speed"] == {"min": 5, "max": 90}

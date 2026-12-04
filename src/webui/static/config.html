@@ -104,6 +104,18 @@
         <label class="field"><span>Segment length</span>
           <input type="number" min="2" data-key="leds.segmenting.length">
         </label>
+        <label class="field"><span>Slowest speed (1-100)</span>
+          <input type="number" min="1" max="100" data-key="leds.speed.min">
+        </label>
+        <label class="field"><span>Fastest speed (1-100)</span>
+          <input type="number" min="1" max="100" data-key="leds.speed.max">
+        </label>
+        <label class="field"><span>Dimmest brightness (1-100)</span>
+          <input type="number" min="1" max="100" data-key="leds.brightness.min">
+        </label>
+        <label class="field"><span>Brightest brightness (1-100)</span>
+          <input type="number" min="1" max="100" data-key="leds.brightness.max">
+        </label>
         <div class="action-row">
           <button type="button" id="leds-test-btn" class="secondary">
             <span class="btn-icon" data-icon="flash" aria-hidden="true"></span>

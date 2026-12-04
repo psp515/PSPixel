@@ -1,7 +1,12 @@
 WIPE_INTERVAL_MS = 30
 WIPE_EDGE = 6
 WIPE_STEPS = 40
-MAX_SPEED = 70
+
+
+def scale(value, limits):
+    low, high = limits
+    value = max(1, min(100, value))
+    return low + (value - 1) * (high - low) // 99
 
 
 class Animation:
@@ -11,13 +16,14 @@ class Animation:
     def __init__(self, mode, params):
         self.mode = mode
         self.params = params
-        self.speed = max(1, mode.speed * MAX_SPEED // 100)
+        self.speed = scale(mode.speed, mode.limits("speed"))
+        self.brightness = scale(mode.brightness, mode.limits("brightness"))
 
     def render(self, buffer, count, frame):
         pass
 
     def apply_brightness(self, buffer, count):
-        brightness = self.mode.brightness
+        brightness = self.brightness
         if brightness >= 100:
             return
         scale = (brightness * 255) // 100 + 1

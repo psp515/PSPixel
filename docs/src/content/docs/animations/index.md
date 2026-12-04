@@ -28,25 +28,45 @@ These apply across modes and are set together with the mode (over
 
 ### Brightness
 
-`brightness` runs from **1 to 100** — a simple percentage of full brightness.
-`100` is as bright as the strip goes; lower values dim everything evenly.
+`brightness` runs from **1 to 100**. `100` is as bright as the strip goes;
+lower values dim everything evenly. By default `1` is not fully dark but about
+10% of full brightness, so the strip never looks off while it's on — see
+[Speed and brightness range](#speed-and-brightness-range).
 
 ### Speed
 
 `speed` also runs from **1 to 100**, and controls how fast the animated modes
 move. It affects `rainbow`, `runner`, `blink`, `pspixel` and `fairy`; `white` and `static` ignore
-it. `100` is the fastest setting, tuned to stay comfortable to watch rather
-than strobe-fast.
+it. With the default range, `100` is tuned to stay comfortable to watch rather
+than strobe-fast — see [Speed and brightness range](#speed-and-brightness-range).
 
 | Mode | What speed feels like |
 |---|---|
-| `runner` | How fast the trail travels. `10` takes about 20 seconds to go once around a 144-LED strip; `100` sweeps it in about 2 seconds. |
-| `rainbow` | How fast the rainbow scrolls. `10` is roughly one full color cycle every 1.5 seconds; `100` is about seven cycles a second. |
+| `runner` | How fast the trail travels. `10` takes about 14 seconds to go once around a 144-LED strip; `100` sweeps it in about 2 seconds. |
+| `rainbow` | How fast the rainbow scrolls. `10` is roughly one full color cycle per second; `100` is about seven cycles a second. |
 | `blink` | How fast it flashes. `10` blinks a little slower than once a second; `100` blinks twice a second. |
 | `pspixel` | How fast the comets travel — same feel as `runner`, so the first-lap start-up is slower at low speeds. The dots breathe at a fixed rate. |
-| `fairy` | How fast the lights breathe. `10` is one slow breath every 3–6 seconds per LED; `100` is about two breaths a second. The start-up always takes the same time. |
+| `fairy` | How fast the lights breathe. `10` is one slow breath every 2–4 seconds per LED; `100` is about two breaths a second. The start-up always takes the same time. |
 
 Comfortable everyday values are around **5–20**.
+
+### Speed and brightness range
+
+You can change what `1` and `100` mean for speed and brightness, on the Web
+UI's configuration page (LEDs card). These are device settings, saved with the
+rest of the configuration and kept across restarts. They take effect as soon
+as you save, and they can only be changed from the Web UI (not over MQTT, the
+button or the remote).
+
+| Setting | Default | What it does |
+|---|---|---|
+| `leds.speed.min` | `5` | How fast speed `1` runs. Raise it if the slowest setting is too sluggish. |
+| `leds.speed.max` | `70` | How fast speed `100` runs. Lower it if the fastest setting is too frantic. |
+| `leds.brightness.min` | `10` | How bright brightness `1` is, in percent of full brightness. |
+| `leds.brightness.max` | `100` | How bright brightness `100` is. Lower it to cap the strip's brightness (and power draw). |
+
+Values run from 1 to 100, and everything in between is spread evenly. If a
+minimum is set higher than its maximum, it is lowered to match.
 
 ### Color
 

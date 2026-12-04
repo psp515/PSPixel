@@ -5,6 +5,8 @@ DEFAULTS = {
         "pin": 0,
         "on_after_boot": True,
         "segmenting": {"enabled": False, "length": 2},
+        "speed": {"min": 5, "max": 70},
+        "brightness": {"min": 10, "max": 100},
     },
     "mode": {
         "current": "static",

@@ -1,6 +1,3 @@
-import pytest
-
-from animations import base
 from animations.base import WIPE_INTERVAL_MS
 from animations.blink import Blink
 from animations.pspixel import PSPixel
@@ -10,15 +7,13 @@ from animations.static import Static
 from animations.white import White
 from state import StateManager
 
-
-@pytest.fixture(autouse=True)
-def unscaled_speed(monkeypatch):
-    monkeypatch.setattr(base, "MAX_SPEED", 100)
+FULL_RANGE = {"min": 1, "max": 100}
 
 
 def make_mode(color=None, brightness=100, speed=10):
     state = StateManager(
         {
+            "leds": {"speed": FULL_RANGE, "brightness": FULL_RANGE},
             "mode": {
                 "current": "static",
                 "brightness": brightness,

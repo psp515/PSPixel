@@ -157,11 +157,12 @@ def test_speed_changes_breathing_tempo():
 
 
 def test_brightness_scales_output():
-    anim = Fairy(make_mode(brightness=10), {"colors": ["#ffffff"]})
     count = 10
-    buffer = bytearray(count * 3)
-    anim.render(buffer, count, SETTLED)
-    assert max(buffer) <= 30
+    full = bytearray(count * 3)
+    dim = bytearray(count * 3)
+    Fairy(make_mode(brightness=100), {"colors": ["#ffffff"]}).render(full, count, SETTLED)
+    Fairy(make_mode(brightness=1), {"colors": ["#ffffff"]}).render(dim, count, SETTLED)
+    assert max(dim) * 4 < max(full)
 
 
 def test_defaults_ship_fairy_colors():

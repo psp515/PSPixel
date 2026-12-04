@@ -1,6 +1,7 @@
 import asyncio
 import time
 
+from defaults import DEFAULTS
 from storage import merge
 
 VERSION = "1.1.0"
@@ -10,6 +11,8 @@ MODE_DIRECTIONS = ("forward", "backward")
 DEFAULT_MODES = ("normal", "mqtt-ssl")
 SEGMENT_LENGTH_MIN = 2
 LEDS_COUNT_MIN = 1
+LIMIT_KEYS = ("speed", "brightness")
+LIMIT_RANGE = (1, 100)
 
 try:
     import binascii
@@ -76,7 +79,33 @@ def _validate_leds(data, leds_patch, logger):
             elif length < SEGMENT_LENGTH_MIN:
                 segmenting_patch["length"] = SEGMENT_LENGTH_MIN
         leds_patch["segmenting"] = segmenting_patch
+    for name in LIMIT_KEYS:
+        if isinstance(leds_patch.get(name), dict):
+            current = data.get("leds", {})
+            current = current.get(name) if isinstance(current, dict) else None
+            if not isinstance(current, dict):
+                current = {}
+            leds_patch[name] = _validate_limits(name, current, leds_patch[name], logger)
     return leds_patch
+
+
+def _validate_limits(name, current, limits_patch, logger):
+    limits_patch = dict(limits_patch)
+    for key in ("min", "max"):
+        if key not in limits_patch:
+            continue
+        value = limits_patch[key]
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            if logger:
+                logger.warning("state", "invalid {0} {1} {2}, ignoring", name, key, value)
+            del limits_patch[key]
+        else:
+            limits_patch[key] = max(LIMIT_RANGE[0], min(LIMIT_RANGE[1], int(value)))
+    low = limits_patch.get("min", current.get("min", LIMIT_RANGE[0]))
+    high = limits_patch.get("max", current.get("max", LIMIT_RANGE[1]))
+    if low > high:
+        limits_patch["min"] = high
+    return limits_patch
 
 
 def _validate_system(data, system_patch, logger):
@@ -146,6 +175,13 @@ class Mode:
     @property
     def direction(self):
         return self._state.get("mode", "direction", default="forward")
+
+    def limits(self, name):
+        default = DEFAULTS["leds"][name]
+        limits = self._state.get("leds", name, default={})
+        if not isinstance(limits, dict):
+            limits = {}
+        return (limits.get("min", default["min"]), limits.get("max", default["max"]))
 
     def params(self, name=None):
         if name is None:

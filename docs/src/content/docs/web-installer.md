@@ -51,7 +51,16 @@ Prefer to do it by hand, or want to understand every step? See
    uploaded onto the device along with everything else in step 4. Its
    filename may use only letters, digits, dots, dashes and underscores
    (up to 64 characters).
-4. **Install.** The installer copies the controller onto the board, writes your
+
+   If your cover button isn't wired to GP3, set **Button pin** under
+   *Channels (advanced)* — it's the GP number, not the position on the board.
+
+   **Erase the board before installing** is ticked by default. It deletes
+   every file on the board — old controller files, saved settings,
+   certificates and anything left from other projects — so the new version
+   starts clean and has room. MicroPython stays. Untick it if there are files
+   on the board you want to keep.
+4. **Install.** The installer erases the board (if ticked), copies the controller onto the board, writes your
    settings, and reboots it. The strip lights up on the persisted mode.
 
 ## After installing
@@ -90,8 +99,12 @@ re-run the installer.
   booting yet right after flashing/rebooting; wait a few seconds and press
   *Connect* again. Also check no other program (Thonny, the Arduino IDE,
   another browser tab) already has the port open.
-- **The install stalls partway** — unplug the board and start again from
-  step 1 (re-flashing MicroPython wipes the half-written filesystem).
+- **The install fails with `ENOSPC` or `OSError: 28`** — the board is full.
+  Go back to step 3, tick **Erase the board before installing**, and press
+  *Retry install* in step 4.
+- **The install stalls partway** — unplug the board, plug it back in, reload
+  the page and install again with **Erase the board before installing** ticked.
+  Re-flashing MicroPython doesn't help here: it leaves your files in place.
 
 Each step turns green with a checkmark once it succeeds, or red with the
 error if it didn't — so you can always tell which one to retry.

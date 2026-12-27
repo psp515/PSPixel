@@ -225,8 +225,11 @@
               <details>
                 <summary>Channels (advanced)</summary>
                 <label class="checkbox">
-                  <input name="buttonEnabled" type="checkbox" checked /> Cover button enabled
+                  <input name="buttonEnabled" type="checkbox" checked data-toggles="button-fields" /> Cover button enabled
                 </label>
+                <div id="button-fields">
+                  <label>Button pin (GP) <input name="buttonPin" type="number" min="0" max="28" /></label>
+                </div>
                 <label class="checkbox">
                   <input name="irEnabled" type="checkbox" checked /> IR remote enabled (in-development)
                 </label>
@@ -266,6 +269,15 @@
                   </label>
                 </div>
               </details>
+
+              <label class="checkbox">
+                <input name="eraseFirst" type="checkbox" checked /> Erase the board before installing
+              </label>
+              <p class="hint">
+                Deletes every file on the board, including saved settings,
+                certificates and files from other projects. MicroPython itself
+                stays. Untick it to only overwrite the controller's own files.
+              </p>
             </form>
             <button data-action="continue-config" disabled>Continue</button>
             <p id="step-config-status" class="step-status" hidden></p>

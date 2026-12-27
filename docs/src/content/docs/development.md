@@ -312,7 +312,7 @@ runs before a tag exists, nothing gets published after. Picking a tag or
 | `net.js` | the generic `fetchBinary`, `toBase64`/`fromBase64` and `sha256Hex` helpers |
 | `uf2.js` | parse a `.uf2` into coalesced `{addr, bytes}` flash runs (RP2040 family only) |
 | `picoboot.js` | WebUSB PICOBOOT client — `EXCLUSIVE_ACCESS` / `EXIT_XIP` / `FLASH_ERASE` / `WRITE` / `REBOOT` in 4 KB sectors |
-| `repl.js` | Web Serial raw-REPL: enter raw mode, `exec()` a snippet, then push each file in ~1 KB base64 chunks via `ubinascii.a2b_base64`, verifying each by reading it back and comparing an on-device `hashlib.sha256` digest; also `isValidCertName` |
+| `repl.js` | Web Serial raw-REPL: enter raw mode with a soft reboot, `exec()` a snippet, optionally delete every file (`eraseFiles`), then push each file in ~1 KB base64 chunks via `ubinascii.a2b_base64`, verifying each by reading it back and comparing an on-device `hashlib.sha256` digest; also `isValidCertName` |
 | `app.js` | wires the version picker, the four wizard steps, per-step status, the progress bars, and the log |
 
 `uf2.js`, `dirsFor`/`isDeviceFile`/`parseFirmwarePin`/`assertAllowedFirmwareUrl`
@@ -356,7 +356,8 @@ for anything past the always-visible basics (device name, Wi-Fi, LED
 count/pin, watchdog): setup-network (AP) name/password, LED
 on-after-boot/segmenting, MQTT (server/port/credentials/topic/single-topic,
 TLS + NTP host + certificate validation + a certificate file upload),
-button/IR/Web-UI-Wi-Fi-access enablement, boot mode, and logging. `app.js`'s
+button/IR/Web-UI-Wi-Fi-access enablement, the button pin, boot mode, and
+logging. `app.js`'s
 `readForm()` reads it into a flat object, `configJson()` in `repl.js` nests
 it back into the real `config.json` shape and `pushBundle()` writes it
 alongside the source files over the REPL — nothing is conditionally
@@ -365,6 +366,18 @@ omitted, since writing a field's own default value is a no-op through
 `DEFAULTS` in `tests/installer/config.test.mjs` (via `python -c
 "...defaults..."`), so a typo'd key fails CI instead of silently writing a
 field the device never reads.
+
+**Soft reboot and erase**: `Repl.enterRaw()` soft-reboots MicroPython (Ctrl-D
+at the raw prompt), on connect and again at the start of every install. Ctrl-C
+alone stops an already installed controller but leaves its modules in RAM, and
+then verifying a large file, which reads it whole, fails with `MemoryError`. From the
+raw prompt the soft reboot doesn't start `main.py` again. With *Erase the board
+before installing* ticked, `runInstall()` then calls `eraseFiles()`, which
+deletes everything under `/`. It runs only after the bundle has been
+downloaded, so a network error can't leave the board empty. Erasing also
+removes a leftover `config.dev.json`, which would otherwise win over the
+`config.json` the installer writes. Flashing the `.uf2` never touches the
+filesystem.
 
 **Certificate upload**: when "Validate broker certificate" is checked, a
 drop zone (`#cert-dropzone`) appears and becomes required (enforced in

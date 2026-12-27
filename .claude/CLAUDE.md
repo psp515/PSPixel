@@ -311,15 +311,19 @@ runs on CPython/Node, not on-device.
   — the installer reads it straight from the selected ref for every version,
   live.
 - Installer flow: WebUSB PICOBOOT flash (`picoboot.js`/`uf2.js`) with a
-  drag-`.uf2` fallback → Web Serial raw-REPL file push (`repl.js`) → write
-  `config.json` from the form → reboot. See the `development` doc page.
+  drag-`.uf2` fallback → Web Serial raw REPL with a soft reboot (frees the RAM
+  of an already installed controller) → optional erase of every file
+  (`eraseFiles`, form checkbox, on by default, only after the bundle is
+  downloaded) → file push (`repl.js`) → write `config.json` from the form →
+  reboot. Flashing the `.uf2` does not wipe the filesystem. See the
+  `development` doc page.
 - The config form mirrors most of `src/webui/static/config.html`, grouped
   the same way behind `<details>` for everything past the basics (device
   name, Wi-Fi, LED count/pin, watchdog): setup network, LEDs, MQTT (incl.
   TLS/certificate validation, with a matching certificate file upload —
   written to `certs/<name>` alongside the other files during install,
   mirroring `src/channels/webapi.py`'s `_handle_certificate_upload`), the
-  button/IR/webapi Wi-Fi-access toggles, boot mode, logging. Every value is
+  button/IR/webapi Wi-Fi-access toggles, button pin, boot mode, logging. Every value is
   always written (harmless no-op through `Storage`'s merge when it matches
   `DEFAULTS`) — `configJson`'s key paths are checked against real `DEFAULTS`
   in `tests/installer/config.test.mjs` (which imports from

@@ -18,6 +18,8 @@ export async function requestSerialPort() {
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
+const RAW_BANNER = "raw REPL; CTRL-B to exit\r\n>";
+
 export class Repl {
   constructor(port) {
     this.port = port;
@@ -92,13 +94,19 @@ export class Repl {
     throw new Error(`timed out waiting for ${JSON.stringify(token)}`);
   }
 
+  // Ctrl-C stops an already installed controller but leaves its modules in
+  // RAM, and then there's no room to verify the larger files. The soft reboot
+  // (Ctrl-D) frees it; from the raw prompt it doesn't start main.py again.
   async enterRaw() {
     this.buffer = "";
     await this._write("\r\x03\x03");
     await sleep(120);
     this.buffer = "";
     await this._write("\r\x01");
-    await this._waitFor("raw REPL; CTRL-B to exit\r\n>");
+    await this._waitFor(RAW_BANNER);
+    await this._write("\x04");
+    await this._waitFor("soft reboot");
+    await this._waitFor(RAW_BANNER, 10000);
   }
 
   async exitRaw() {
@@ -120,6 +128,27 @@ export class Repl {
 
 export function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+const ERASE_FILES = `import os
+def _erase(d):
+ n=0
+ for e in list(os.ilistdir(d or '/')):
+  p=d+'/'+e[0]
+  if e[1]==0x4000:
+   n+=_erase(p)
+   os.rmdir(p)
+  else:
+   os.remove(p)
+   n+=1
+ return n
+print(_erase(''))
+`;
+
+// Deletes everything on the board's filesystem (MicroPython itself lives
+// outside it) and returns how many files were removed.
+export async function eraseFiles(repl) {
+  return Number(await repl.exec(ERASE_FILES, 60000));
 }
 
 export async function pushBundle(
@@ -215,7 +244,7 @@ export function configJson(form) {
       ntp_host: form.mqttNtpHost,
       certificate: { validate: form.mqttCertValidate, name: form.mqttCertificateName },
     },
-    button: { enabled: form.buttonEnabled },
+    button: { enabled: form.buttonEnabled, pin: form.buttonPin },
     ir: { enabled: form.irEnabled },
     webapi: { wifi_access: form.wifiAccess },
     system: { default_mode: form.defaultMode },

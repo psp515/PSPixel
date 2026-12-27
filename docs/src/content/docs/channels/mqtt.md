@@ -139,8 +139,11 @@ By default MQTT is unencrypted. Two settings tighten this:
 
 When certificate checking is on but the certificate is missing or unreadable,
 the device refuses to connect rather than falling back to an unverified
-connection — it fails safe. A couple of practical notes:
+connection — it fails safe. A few practical notes:
 
+- **Restart the device after turning `mqtt.ssl` on.** An encrypted connection
+  needs a large block of memory, which the device sets aside only at startup.
+  Without a restart the connection may fail with an `ENOMEM` error in the log.
 - `mqtt.server` must be a **hostname**, not a bare IP address — certificates
   are issued for names, not IPs.
 - Checking the broker's certificate needs the correct time, so with

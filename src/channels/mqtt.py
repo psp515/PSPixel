@@ -8,6 +8,7 @@ import time
 import machine
 from mqtt_as import MQTTClient, config as mqtt_config
 
+import tls_reserve
 from channels.base import Channel
 from helpers.color import hex_to_rgb, rgb_to_hex
 from storage import CERTS_DIR
@@ -49,7 +50,20 @@ class ExternalWifiMQTTClient(MQTTClient):
         while not self._sta_if.isconnected():
             await asyncio.sleep_ms(WIFI_POLL_MS)
 
+    async def _connect(self, clean):
+        if self._ssl:
+            self._sock = None
+            tls_reserve.release()
+        await super()._connect(clean)
+
+    def _close(self):
+        super()._close()
+        if self._ssl:
+            tls_reserve.reserve()
+
     def close(self):
+        self._has_connected = False
+        self._isconnected = False
         self._close()
 
 
@@ -86,6 +100,8 @@ class MqttChannel(Channel):
     # --- Session state machine ---
 
     async def _session(self):
+        if not self.state.get("mqtt", "ssl", default=False):
+            tls_reserve.release()
         if await self._wait_if_disabled():
             return
         if not await self._initialize_session():
@@ -99,6 +115,7 @@ class MqttChannel(Channel):
         reason = self._disabled_reason()
         if not reason:
             return False
+        tls_reserve.release()
         self.logger.info("mqtt", "disabled: {0}", reason)
         await self._wait_for_session_restart()
         return True

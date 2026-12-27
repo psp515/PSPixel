@@ -4,6 +4,7 @@ import gc
 import machine
 from machine import WDT, Pin
 
+import tls_reserve
 from logger.console import ConsoleAppender
 from logger.logger import Logger
 from renderer import Renderer
@@ -31,6 +32,11 @@ def resolve_boot_mode(state):
         if _mqtt_ssl_configured(state):
             return "mqtt-ssl"
     return "normal"
+
+
+def drop_unused_tls_reserve(state, mode):
+    if mode == "config" or not _mqtt_ssl_configured(state):
+        tls_reserve.release()
 
 
 def clear_boot_flag(state, logger, storage=None):
@@ -82,6 +88,7 @@ async def main():
         clear_boot_flag(state, logger, storage)
     state.update({"runtime": {"system": {"mode": mode}}})
     logger.info("main", "boot mode {0}", mode)
+    drop_unused_tls_reserve(state, mode)
 
     from channels.button import ButtonChannel
     from channels.network import NetworkChannel

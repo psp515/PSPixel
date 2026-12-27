@@ -268,7 +268,7 @@ project rule of never using the blocking `umqtt.simple`/`umqtt.robust` clients.
   channel builds an `ExternalWifiMQTTClient` (a small `MQTTClient` subclass in
   `src/channels/mqtt.py`) instead: `wifi_connect()` only polls
   `_sta_if.isconnected()` until the radio is up, and `close()` only closes the
-  socket. This also skips `mqtt_as`'s ~6s connect-and-verify Wi-Fi dance on
+  socket and stops the client's own reconnect task. This also skips `mqtt_as`'s ~6s connect-and-verify Wi-Fi dance on
   every broker connect attempt. The `ssid`/`wifi_pw` config keys are still
   populated (the `MQTTClient` constructor requires them) but never used to
   drive the radio.
@@ -343,16 +343,53 @@ incoming MQTT patch can't reconfigure the connection it arrives on.
    `user`, `password`, `ssid`, `wifi_pw`, `will`, `queue_len`, `ssl`,
    `ssl_params`). If a newer version renames or drops one of these,
    `_build_client` needs a matching update. `ExternalWifiMQTTClient` also
-   overrides `wifi_connect()`/`close()` and reaches into the `_sta_if` and
-   `_close` internals — verify those still exist and that the base class still
-   funnels all radio handling through `wifi_connect()`/`close()`, or the
-   Wi-Fi-ownership split breaks silently.
+   overrides `wifi_connect()`/`close()`/`_connect()`/`_close()` and reaches
+   into the `_sta_if`, `_sock`, `_ssl`, `_isconnected` and `_has_connected`
+   internals — verify those still exist, that the base class still funnels all
+   radio handling through `wifi_connect()`/`close()`, or the Wi-Fi-ownership
+   split breaks silently, and that every connect attempt and socket close still
+   goes through `_connect()`/`_close()`, or the
+   [TLS memory reserve](#tls-memory-reserve) does.
+   `tests/channels/test_mqtt_tls_reserve.py` runs against the real vendored
+   file and covers the second part.
 3. `tests/conftest.py` stubs `mqtt_as` for host-side testing — if you start
    depending on new fields/behavior, make sure that stub still satisfies
    `channels/mqtt.py`'s imports before `pytest` will pass.
 4. Re-run the usual checks (`ruff check`, `compileall`, `pytest`; see the
    [Development guide](../development.md)), then copy `lib/` back onto the
    device as in [Manual setup](../setup.md).
+
+### TLS memory reserve
+
+The TLS handshake needs large contiguous buffers. By the time Wi-Fi is up, the
+heap can have over 100 KB free and still no single hole big enough, and the
+handshake fails with `[Errno 12] ENOMEM`. `src/tls_reserve.py` avoids that by
+holding one `SIZE`-byte block from the very start of `main.py`, before
+`application` is imported and the heap fragments:
+
+- `reserve()` allocates the block if it isn't held already, and returns `False`
+  when the heap has no room for it.
+- `release()` drops it and collects garbage.
+
+`ExternalWifiMQTTClient` drives it for TLS connections. `_connect()` releases
+the block right before handing over to `mqtt_as`, which opens the socket and
+runs the handshake; `_close()` takes it back. Every path goes through those two
+methods — first connect, failed attempt, lost connection, and `mqtt_as`'s
+internal reconnect — so the block is never held during a TLS session, and is
+taken back after one ends if the heap still has room. `close()` also marks the client as disconnected;
+otherwise its `_keep_connected` task would reopen the old session next to the
+new one after a config change.
+
+When MQTT doesn't run over TLS the block is only wasted RAM, so it's released:
+`application.drop_unused_tls_reserve()` does it at boot, before the channels are
+imported, and `MqttChannel` does it when a session starts disabled or without
+`mqtt.ssl`. Turning TLS on later therefore starts without a reserve until the
+next restart.
+
+`SIZE` is an estimate. If boot fails with `MemoryError`, lower it; if the
+handshake still fails with `ENOMEM`, raise it in steps of 5000. The
+`free memory before connect` debug line is logged while the block is still held,
+so the handshake sees about `SIZE` bytes more than it reports.
 
 ### Certificate validation
 
@@ -697,7 +734,8 @@ class MyChannel(Channel):
 ### Wiring it in
 
 `src/application.py` builds the channel list per **boot mode** (`main.py` is
-only a thin starter — path setup + `asyncio.run`), resolved once at boot by
+only a thin starter — path setup, [TLS memory reserve](#tls-memory-reserve),
+`asyncio.run`), resolved once at boot by
 `resolve_boot_mode(state)` (same module) and published as
 `runtime.system.mode`: `normal` runs everything, `config` skips
 `MqttChannel`, `mqtt-ssl` skips `WebApiChannel`. Channel imports are lazy —

@@ -1,6 +1,9 @@
 import json
 
+import pytest
+
 import application
+import tls_reserve
 from state import StateManager
 from storage import Storage
 
@@ -106,3 +109,23 @@ def test_reboot_to_config_uses_real_storage_by_default(tmp_path, monkeypatch):
     with open(config_file) as f:
         saved = json.load(f)
     assert saved["system"]["boot_to_config"] is True
+
+
+@pytest.mark.parametrize(
+    "mode, mqtt, kept",
+    [
+        ("normal", {}, True),
+        ("mqtt-ssl", {}, True),
+        ("config", {}, False),
+        ("normal", {"ssl": False}, False),
+        ("normal", {"enabled": False}, False),
+        ("normal", {"server": ""}, False),
+    ],
+)
+def test_boot_keeps_tls_reserve_only_when_mqtt_runs_over_tls(mode, mqtt, kept):
+    tls_reserve.reserve()
+
+    application.drop_unused_tls_reserve(StateManager(make_data(mqtt=mqtt)), mode)
+
+    assert (tls_reserve._block is not None) is kept
+    tls_reserve.release()

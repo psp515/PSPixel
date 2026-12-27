@@ -2,13 +2,14 @@ import { fetchTagList, fetchBranchList, fetchFirmwarePin, fetchSource, assertAll
 import { fetchBinary, sha256Hex, toBase64 } from "./net.js";
 import { CERT_MAX_BYTES, DEFAULT_BRANCH, DEFAULT_FIRMWARE_URL } from "./const.js";
 import { Picoboot, requestBootDevice, webusbSupported } from "./picoboot.js";
-import { Repl, isValidCertName, pushBundle, reboot, requestSerialPort, serialSupported, sleep } from "./repl.js";
+import { Repl, eraseFiles, isValidCertName, pushBundle, reboot, requestSerialPort, serialSupported, sleep } from "./repl.js";
 
 const FALLBACK_DEFAULTS = {
   device: { name: "PSPixel" },
   network: { ap: { ssid: "PSPixel", password: "Pico123456!" } },
   leds: { count: 144, pin: 0, segmenting: { length: 2 } },
   mqtt: { port: 1883, base_topic: "controller/led/1", ntp_host: "pool.ntp.org" },
+  button: { pin: 3 },
 };
 
 const OPEN_TIMEOUT_MS = 8000;
@@ -233,6 +234,7 @@ function loadDefaults() {
   els.form.mqttPort.value = FALLBACK_DEFAULTS.mqtt.port;
   els.form.mqttBaseTopic.value = FALLBACK_DEFAULTS.mqtt.base_topic;
   els.form.mqttNtpHost.value = FALLBACK_DEFAULTS.mqtt.ntp_host;
+  els.form.buttonPin.value = FALLBACK_DEFAULTS.button.pin;
   updateConfigValidity();
 }
 
@@ -430,6 +432,14 @@ async function runInstall() {
       });
     }
 
+    log("Restarting MicroPython to free memory…");
+    await state.repl.enterRaw();
+
+    if (form.eraseFirst) {
+      log("Erasing old files…");
+      log(`  ${await eraseFiles(state.repl)} files removed`);
+    }
+
     const fileCount = state.bundle.files.length + 1 + (certFile ? 1 : 0);
     log(`Installing ${fileCount} files…`);
     await pushBundle(state.repl, state.bundle, form, {
@@ -566,11 +576,13 @@ function readForm() {
     mqttNtpHost: data.get("mqttNtpHost") || "pool.ntp.org",
     mqttCertValidate: bool("mqttCertValidate"),
     buttonEnabled: bool("buttonEnabled"),
+    buttonPin: data.get("buttonPin") === "" ? FALLBACK_DEFAULTS.button.pin : Number(data.get("buttonPin")),
     irEnabled: bool("irEnabled"),
     wifiAccess: bool("wifiAccess"),
     defaultMode: data.get("defaultMode") || "normal",
     loggingEnabled: bool("loggingEnabled"),
     loggingLevel: data.get("loggingLevel") || "info",
+    eraseFirst: bool("eraseFirst"),
   };
 }
 

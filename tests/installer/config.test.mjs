@@ -28,6 +28,7 @@ const SAMPLE_FORM = {
   mqttCertValidate: true,
   mqttCertificateName: "broker.der",
   buttonEnabled: true,
+  buttonPin: 0,
   irEnabled: true,
   wifiAccess: true,
   defaultMode: "normal",
@@ -75,4 +76,5 @@ test("configJson round-trips the sample form's values", () => {
   assert.equal(config.mqtt.certificate.validate, true);
   assert.equal(config.mqtt.certificate.name, "broker.der");
   assert.equal(config.system.default_mode, "normal");
+  assert.deepEqual(config.button, { enabled: true, pin: 0 });
 });

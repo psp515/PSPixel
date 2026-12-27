@@ -107,13 +107,20 @@ If introducing helpfull abstraction will not be problematic it is advised to app
   static Web UI routes (`src/webui/webui.py`) in separate modules sharing one
   `Microdot` app/port, so either can change without touching the other.
 - Application should start as quickly as possible and cahnnels should start concurrenctly
-- `main.py` is a thin starter only (sys.path setup + `asyncio.run`); all
+- `main.py` is a thin starter only (sys.path setup, TLS memory reserve +
+  `gc.threshold`, `asyncio.run`); all
   application logic lives in `src/application.py`, which builds the channel
   list per boot mode (see Requirements) with **lazy imports inside `main()`**
   — a skipped channel's module (microdot, mqtt_as) must never be imported in
   that mode. No module-top channel imports in `application.py`, and no import
   chain from always-loaded modules into `channels.webapi`/`channels.mqtt`
   (that's why `CERTS_DIR` lives in `src/storage.py`, not `channels/mqtt.py`).
+- TLS memory reserve (`src/tls_reserve.py`): `main.py` calls `reserve()`
+  **before** importing `application`, holding one contiguous block until the
+  MQTT TLS handshake needs it. `ExternalWifiMQTTClient` releases it in
+  `_connect()` and takes it back in `_close()` — never call `reserve()` while
+  a TLS session is up. Boots and sessions that don't use MQTT over TLS
+  release it.
 - Every reset path (`application.reboot_to_config`, webapi restart endpoint) must
   save config synchronously via `Storage().save(...)` before `machine.reset()`
   — the debounced autosave (2s) loses writes made just before a reset.

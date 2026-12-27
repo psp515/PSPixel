@@ -1,3 +1,5 @@
+import asyncio
+import gc
 import sys
 
 if "lib" not in sys.path:
@@ -5,9 +7,14 @@ if "lib" not in sys.path:
 if "src" not in sys.path:
     sys.path.append("src")
 
-import asyncio
+import tls_reserve
 
-from application import main
+tls_reserve.reserve()
+gc.threshold(20000)
+
+from application import main  # noqa: E402
+
+gc.collect()
 
 if __name__ == "__main__":
     try:

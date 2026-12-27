@@ -21,7 +21,9 @@ Button / MQTT  ──►  StateManager  ──►  Renderer  ──►  WS2812B 
 ```
 
 Everything runs in a single `uasyncio` event loop on one core. `main.py` is
-just a thin starter (path setup + `asyncio.run`); the boot sequence lives in
+just a thin starter (path setup, the
+[TLS memory reserve](contributing/channels.md#tls-memory-reserve),
+`asyncio.run`); the boot sequence lives in
 `src/application.py`. At boot,
 it loads the config, then starts the renderer, the autosave task, and
 every channel (Wi-Fi, button, MQTT) concurrently as independent

@@ -1,4 +1,12 @@
-from state import VALIDATORS, StateManager, _validate_leds, _validate_mode, _validate_system
+from defaults import DEFAULTS
+from state import (
+    VALIDATORS,
+    VERSION,
+    StateManager,
+    _validate_leds,
+    _validate_mode,
+    _validate_system,
+)
 
 
 def test_get_returns_default_for_missing_path():
@@ -214,8 +222,8 @@ def test_validate_leds_ignores_non_numeric_segmenting_length_in_isolation():
     assert result == {"segmenting": {"enabled": True}}
 
 
-def test_validators_registry_covers_mode_leds_and_system():
-    assert set(VALIDATORS) == {"mode", "leds", "system"}
+def test_validators_registry_covers_app_mode_leds_and_system():
+    assert set(VALIDATORS) == {"app", "mode", "leds", "system"}
     assert VALIDATORS["mode"] is _validate_mode
     assert VALIDATORS["leds"] is _validate_leds
     assert VALIDATORS["system"] is _validate_system
@@ -329,3 +337,32 @@ def test_update_saves_valid_limits():
     state.update({"leds": {"speed": {"max": 90}}})
 
     assert state["leds"]["speed"] == {"min": 5, "max": 90}
+
+
+def test_revalidate_writes_app_type_and_running_version():
+    state = StateManager({"app": {"type": "pspixel", "version": "0.9.0"}})
+
+    state.revalidate()
+
+    assert state["app"] == {"type": "pspixel", "version": VERSION}
+    assert state.changed.is_set()
+
+
+def test_revalidate_leaves_current_app_entry_alone():
+    state = StateManager({"app": {"type": "pspixel", "version": VERSION}})
+
+    state.revalidate()
+
+    assert not state.changed.is_set()
+
+
+def test_update_cannot_change_app_entry():
+    state = StateManager({"app": {"type": "pspixel", "version": VERSION}})
+
+    state.update({"app": {"type": "other", "version": "9.9.9", "extra": 1}})
+
+    assert state["app"] == {"type": "pspixel", "version": VERSION}
+
+
+def test_defaults_carry_app_type():
+    assert DEFAULTS["app"] == {"type": "pspixel", "version": ""}

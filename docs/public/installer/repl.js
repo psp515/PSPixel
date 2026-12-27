@@ -1,4 +1,4 @@
-import { USB_VENDOR_ID } from "./const.js";
+import { RP2040_WATCHDOG_CTRL_CLEAR, RP2040_WATCHDOG_ENABLE_BIT, USB_VENDOR_ID } from "./const.js";
 import { fromBase64, sha256Hex, toBase64 } from "./net.js";
 
 // Certificate names become a device path (certs/<name>) and a Python string
@@ -131,9 +131,11 @@ export function sleep(ms) {
 }
 
 const ERASE_FILES = `import os
-def _erase(d):
+def _erase(d,only=None):
  n=0
  for e in list(os.ilistdir(d or '/')):
+  if only and e[0] not in only:
+   continue
   p=d+'/'+e[0]
   if e[1]==0x4000:
    n+=_erase(p)
@@ -142,15 +144,62 @@ def _erase(d):
    os.remove(p)
    n+=1
  return n
-print(_erase(''))
 `;
 
 // Deletes everything on the board's filesystem (MicroPython itself lives
-// outside it) and returns how many files were removed.
-export async function eraseFiles(repl) {
-  return Number(await repl.exec(ERASE_FILES, 60000));
+// outside it), or only the given top-level names, and returns how many files
+// were removed.
+export async function eraseFiles(repl, only = null) {
+  const names = only ? JSON.stringify(only) : "None";
+  return Number(await repl.exec(`${ERASE_FILES}print(_erase('',${names}))\n`, 60000));
 }
 
+// An installed controller may have armed the hardware watchdog. It keeps
+// counting down after Ctrl-C and a soft reboot, and would reset the board
+// mid-install. MicroPython has no call to stop it, so clear the chip's own
+// enable bit.
+const STOP_WATCHDOG = `import machine,os
+if 'RP2040' in os.uname().machine:
+ machine.mem32[${RP2040_WATCHDOG_CTRL_CLEAR}]=1<<${RP2040_WATCHDOG_ENABLE_BIT}
+`;
+
+export async function stopWatchdog(repl) {
+  await repl.exec(STOP_WATCHDOG);
+}
+
+// Boards installed before config.json had an "app" entry are recognised by
+// their sections. The version in the code wins over the saved one, which is
+// only refreshed when the controller boots.
+const FIND_INSTALLED = `import json
+def _version(c):
+ try:
+  with open('src/state.py') as f:
+   for line in f:
+    if line.startswith('VERSION'):
+     return line.split('"')[1]
+ except (OSError,IndexError):
+  pass
+ return c.get('app',{}).get('version','')
+def _find():
+ for n in ('config.dev.json','config.json'):
+  try:
+   with open(n) as f:
+    c=json.load(f)
+   if c['app']['type']=='pspixel' if 'app' in c else 'leds' in c and 'network' in c:
+    return {'name':c['device']['name'],'version':_version(c)}
+  except Exception:
+   pass
+print(json.dumps(_find()))
+`;
+
+// Returns { name, version } of the PSPixel already on the board, or null.
+// Only those two values leave the board, never the saved passwords.
+export async function findInstalled(repl) {
+  return JSON.parse(await repl.exec(FIND_INSTALLED));
+}
+
+// Without a form it only copies the code: an update keeps the config.json
+// already on the board.
 export async function pushBundle(
   repl,
   bundle,
@@ -165,10 +214,11 @@ export async function pushBundle(
     `for _d in [${dirList}]:\n try:\n  os.mkdir(_d)\n except OSError:\n  pass\n`
   );
 
-  const configBytes = new TextEncoder().encode(configJson(form));
-
   const files = bundle.files.slice();
-  files.push({ path: "config.json", b64: toBase64(configBytes.buffer) });
+  if (form) {
+    const configBytes = new TextEncoder().encode(configJson(form));
+    files.push({ path: "config.json", b64: toBase64(configBytes.buffer) });
+  }
   if (certFile) {
     if (!isValidCertName(certFile.name)) {
       throw new Error(`invalid certificate filename: ${certFile.name}`);

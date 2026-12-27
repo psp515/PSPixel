@@ -38,7 +38,9 @@ Prefer to do it by hand, or want to understand every step? See
    the `RPI-RP2` drive. Already have MicroPython on the board? Press
    *Already flashed — skip* instead.
 2. **Connect.** After the board reboots (about five seconds), press *Connect*
-   and pick the Pico's serial port.
+   and pick the Pico's serial port. If PSPixel is already on the board, the
+   installer says so and offers an update — see
+   [Updating a board](#updating-a-board).
 3. **Configure.** Fill in the device name, Wi-Fi, LED count and data pin, and
    watchdog — everything else (the setup network's name/password, LED
    behavior, MQTT including TLS and certificate validation, the cover
@@ -63,6 +65,33 @@ Prefer to do it by hand, or want to understand every step? See
 4. **Install.** The installer erases the board (if ticked), copies the controller onto the board, writes your
    settings, and reboots it. The strip lights up on the persisted mode.
 
+## Updating a board
+
+To move a board that already runs PSPixel to another version without losing
+its settings:
+
+1. Pick the version, plug the board in normally (no **BOOTSEL**) and press
+   *Already flashed — skip*.
+2. Press *Connect*. The installer shows the PSPixel version and device name it
+   found.
+3. Press **Update, keep settings**. The form is skipped and only the
+   controller's code is replaced.
+
+Settings, certificates and any other files on the board stay. The exception is
+the controller's own folders, `src` and `lib`: anything you added there is
+removed. To change settings, use the Web UI after the update.
+
+**Clean install** leads to the usual form instead, for setting the board up
+from scratch.
+
+If the update is interrupted, your settings are still on the board. Plug it
+back in, reload the page, connect and press *Update, keep settings* again.
+
+Boards with version 1.0.0 aren't offered an update, because that version stored
+its Wi-Fi settings differently — use a clean install. An update doesn't touch
+MicroPython either. If a new version needs a newer one, flash it in step 1
+first; your files survive that too.
+
 ## After installing
 
 The device behaves exactly as a hand-installed one, and the last step tells
@@ -78,8 +107,7 @@ you how to reach it:
   and open `http://192.168.4.1/` to finish setup — see
   [Can't connect?](channels/network.md#cant-connect-the-device-opens-its-own-setup-network).
 
-To change anything later, use the Web UI (the dashboard the device serves) or
-re-run the installer.
+To change anything later, use the Web UI (the dashboard the device serves).
 
 ## If something goes wrong
 
@@ -102,7 +130,9 @@ re-run the installer.
 - **The install fails with `ENOSPC` or `OSError: 28`** — the board is full.
   Go back to step 3, tick **Erase the board before installing**, and press
   *Retry install* in step 4.
-- **The install stalls partway** — unplug the board, plug it back in, reload
+- **An update stalls partway** — unplug the board, plug it back in, reload the
+  page and press *Update, keep settings* again. Your settings are still there.
+- **A clean install stalls partway** — unplug the board, plug it back in, reload
   the page and install again with **Erase the board before installing** ticked.
   Re-flashing MicroPython doesn't help here: it leaves your files in place.
 

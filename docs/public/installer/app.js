@@ -1,8 +1,19 @@
 import { fetchTagList, fetchBranchList, fetchFirmwarePin, fetchSource, assertAllowedFirmwareUrl } from "./source.js";
 import { fetchBinary, sha256Hex, toBase64 } from "./net.js";
-import { CERT_MAX_BYTES, DEFAULT_BRANCH, DEFAULT_FIRMWARE_URL } from "./const.js";
+import { CERT_MAX_BYTES, CODE_PATHS, DEFAULT_BRANCH, DEFAULT_FIRMWARE_URL } from "./const.js";
 import { Picoboot, requestBootDevice, webusbSupported } from "./picoboot.js";
-import { Repl, eraseFiles, isValidCertName, pushBundle, reboot, requestSerialPort, serialSupported, sleep } from "./repl.js";
+import {
+  Repl,
+  eraseFiles,
+  findInstalled,
+  isValidCertName,
+  pushBundle,
+  reboot,
+  requestSerialPort,
+  serialSupported,
+  sleep,
+  stopWatchdog,
+} from "./repl.js";
 
 const FALLBACK_DEFAULTS = {
   device: { name: "PSPixel" },
@@ -26,6 +37,8 @@ const els = {
   installProgress: document.getElementById("install-progress"),
   installLoading: document.getElementById("install-loading"),
   form: document.getElementById("config-form"),
+  installedPanel: document.getElementById("installed-panel"),
+  installedName: document.getElementById("installed-name"),
 };
 
 const buttons = {
@@ -34,6 +47,8 @@ const buttons = {
   skipFirmware: document.querySelector('[data-action="skip-firmware"]'),
   continueConfig: document.querySelector('[data-action="continue-config"]'),
   retryInstall: document.querySelector('[data-action="retry-install"]'),
+  update: document.querySelector('[data-action="update"]'),
+  cleanInstall: document.querySelector('[data-action="clean-install"]'),
   wifiScan: document.querySelector('[data-action="wifi-scan"]'),
 };
 
@@ -106,7 +121,8 @@ stepperItems.forEach((item) => {
 renderStepper();
 
 // state.ref: git ref to install from - a release tag or a branch name.
-const state = { ref: null, bundle: null, repl: null, firmwarePin: null };
+// state.update: keep what's on the board and only replace the code.
+const state = { ref: null, bundle: null, repl: null, firmwarePin: null, update: false };
 
 function parseVersion(url) {
   const match = url && url.match(/v\d+\.\d+\.\d+/);
@@ -326,10 +342,16 @@ buttons.connect.addEventListener("click", async () => {
     await sleep(200);
     log("Entering the MicroPython raw prompt…");
     await state.repl.enterRaw();
+    await stopWatchdog(state.repl);
     log("Connected.");
     setStepStatus("connect", "success", "Connected.");
     completedSteps.add(2);
-    setTimeout(() => goToStep(3), ADVANCE_DELAY_MS);
+    const installed = await findInstalled(state.repl);
+    if (installed) {
+      showInstalled(installed);
+    } else {
+      setTimeout(() => goToStep(3), ADVANCE_DELAY_MS);
+    }
   } catch (error) {
     fail(error);
     setStepStatus("connect", "error", error.message || String(error));
@@ -341,6 +363,25 @@ buttons.connect.addEventListener("click", async () => {
   } finally {
     setButtonLoading(buttons.connect, false);
   }
+});
+
+function showInstalled({ name, version }) {
+  const label = version ? `PSPixel ${version}` : "PSPixel";
+  log(`Found ${label} ("${name}").`);
+  els.installedName.textContent = `${label} (“${name}”)`;
+  els.installedPanel.hidden = false;
+}
+
+buttons.update.addEventListener("click", () => {
+  state.update = true;
+  setStepStatus("config", "success", "Skipped — keeping the settings already on the board.");
+  completedSteps.add(3);
+  goToStep(4);
+});
+
+buttons.cleanInstall.addEventListener("click", () => {
+  state.update = false;
+  goToStep(3);
 });
 
 function isConfigValid() {
@@ -403,6 +444,7 @@ buttons.wifiScan.addEventListener("click", async () => {
 
 buttons.continueConfig.addEventListener("click", () => {
   if (!isConfigValid()) return;
+  state.update = false;
   setStepStatus("config", "success", "Configuration looks good.");
   completedSteps.add(3);
   goToStep(4);
@@ -420,10 +462,10 @@ async function runInstall() {
   setStepStatus("install", "pending");
   setInstallLoading(true);
   els.installProgress.value = 0;
-  const form = readForm();
+  const form = state.update ? null : readForm();
   try {
-    const certFile = await readCertFile();
-    form.mqttCertificateName = certFile ? certFile.name : "";
+    const certFile = form && (await readCertFile());
+    if (form) form.mqttCertificateName = certFile ? certFile.name : "";
 
     if (!state.bundle) {
       log(`Assembling the bundle from ${state.ref}…`);
@@ -435,12 +477,15 @@ async function runInstall() {
     log("Restarting MicroPython to free memory…");
     await state.repl.enterRaw();
 
-    if (form.eraseFirst) {
+    if (!form) {
+      log("Removing the old version's code…");
+      log(`  ${await eraseFiles(state.repl, CODE_PATHS)} files removed`);
+    } else if (form.eraseFirst) {
       log("Erasing old files…");
       log(`  ${await eraseFiles(state.repl)} files removed`);
     }
 
-    const fileCount = state.bundle.files.length + 1 + (certFile ? 1 : 0);
+    const fileCount = state.bundle.files.length + (form ? 1 : 0) + (certFile ? 1 : 0);
     log(`Installing ${fileCount} files…`);
     await pushBundle(state.repl, state.bundle, form, {
       certFile,
@@ -453,11 +498,14 @@ async function runInstall() {
     log("Rebooting the device…");
     await reboot(state.repl);
     await state.repl.close();
-    log("Installed. The controller is starting up.");
-    const guidance = postInstallGuidance(form);
+    const done = form ? "Installed" : "Updated";
+    log(`${done}. The controller is starting up.`);
+    const guidance = form
+      ? postInstallGuidance(form)
+      : "Your settings were kept, so the controller comes back on the same network as before.";
     log(guidance);
     setInstallLoading(false);
-    setStepStatus("install", "success", `Installed successfully. ${guidance}`);
+    setStepStatus("install", "success", `${done} successfully. ${guidance}`);
     completedSteps.add(4);
     installState = "done";
     renderStepper();

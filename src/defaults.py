@@ -1,4 +1,5 @@
 DEFAULTS = {
+    "app": {"type": "pspixel", "version": ""},
     "device": {"name": "PSPixel"},
     "leds": {
         "count": 144,

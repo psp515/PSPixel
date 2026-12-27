@@ -193,6 +193,7 @@ means it's picked up at runtime, `reboot` means it's only read at startup,
 
 | Key | Fields | Applies | Notes |
 |---|---|---|---|
+| `app` | `type`, `version` | boot only | Identifies the file as PSPixel's and records the version that last ran: `type` is always `"pspixel"`, `version` is `VERSION` from `src/state.py` (`""` until the first boot). Written by the device itself in `StateManager.revalidate()`; values sent through the API or MQTT are ignored. The web installer reads it to offer an update |
 | `device` | `name` | live | Display name only |
 | `leds` | `count`, `pin`, `on_after_boot`, `segmenting`, `speed`, `brightness` | `count`/`segmenting`/`speed`/`brightness` live; `pin` reboot; `on_after_boot` boot only | `count` is read fresh every frame by the `Renderer`, which reallocates the NeoPixel buffer if it changed — so it's changeable at runtime, no reboot needed (floor of 1, clamped in `StateManager`); `pin` is bound once at startup; `on_after_boot` controls whether the strip lights up on power-up or waits `off`; `segmenting: {"enabled": bool, "length": n}` splits the strip into repeating `length`-LED blocks for compatible modes — see [Animations](animations/index.md#segmenting); `speed: {"min": 5, "max": 70}` and `brightness: {"min": 10, "max": 100}` set what `mode.speed`/`mode.brightness` `1` and `100` map to (linear in between; each value clamped to 1-100, `min` lowered to `max` if above it, in `StateManager`) — Web UI config page only, not in the MQTT `mode` whitelist — see [Animations](animations/index.md#speed-and-brightness-range) |
 | `mode` | `current`, `brightness`, `speed`, `on`, `color`, `direction` | live | Runtime mode state: active mode name, global brightness/speed (1-100, clamped), on/off, global `color: [r, g, b]` (each 0-255, clamped) used by color-driven modes, and `direction` (`"forward"`/`"backward"`) — `"backward"` mirrors the rendered strip so animations run from the far end; applies to every mode except `off` — see [Animations](animations/index.md#direction) |
@@ -204,7 +205,7 @@ means it's picked up at runtime, `reboot` means it's only read at startup,
 | `webapi` | `wifi_access` | boot only | JSON API + Web UI server; read once at boot like `network.*` — `wifi_access: false` restricts the server to the device's setup AP only (never reachable over the configured Wi-Fi network), `true` (default) allows both — see [Channel internals](contributing/channels.md#web-api--web-ui-channel) |
 | `system` | `default_mode`, `boot_to_config` | `default_mode` reboot; `boot_to_config` boot only | Boot modes — see [Boot modes](setup.md#boot-modes). `default_mode` is `"normal"` (default) or `"mqtt-ssl"` (validated in `StateManager`, invalid values dropped); `"mqtt-ssl"` boots without the Web API/UI so TLS gets the RAM, and falls back to `normal` unless MQTT is enabled with a server and `ssl: true`. `boot_to_config` is a one-shot flag: set by the ~5s button hold (via `application.reboot_to_config`), forces the next boot into config mode, and is cleared and saved back to disk immediately at that boot — so the restart after it returns to `default_mode` |
 | `logging` | `enabled`, `level` | live | Disabled by default; `level` is one of `debug`/`info`/`warning`/`error`; both checked on every log call |
-| `watchdog` | `enabled` | reboot | Hardware watchdog (see below); disabled by default, enable on production devices; checked once at startup — the RP2040 watchdog can't be disarmed once running anyway |
+| `watchdog` | `enabled` | reboot | Hardware watchdog (see below); disabled by default, enable on production devices; checked once at startup — MicroPython can't disarm the watchdog once it's running |
 
 `runtime` is a further top-level key that appears once the device is running
 (e.g. `runtime.network.wifi.connected`/`ip`) — it's written by channels, read
@@ -223,9 +224,11 @@ until someone pulls the plug.
 Things to keep in mind:
 
 - **Keep it off during development** (`config.dev.json` sets
-  `"watchdog": {"enabled": false}`). The RP2040 watchdog cannot be disarmed
-  once started — dropping to the REPL (Ctrl-C) stops the heartbeat, so an
-  armed watchdog reboots the board out from under your session 8s later.
+  `"watchdog": {"enabled": false}`). MicroPython has no call to disarm the
+  watchdog once started — dropping to the REPL (Ctrl-C) stops the heartbeat, so
+  an armed watchdog reboots the board out from under your session 8s later, and
+  a soft reboot doesn't help. The web installer clears the chip's enable bit
+  directly on connect (`stopWatchdog()` in `repl.js`).
 - Any single synchronous operation on the event loop must finish well under
   the 8s timeout — flash writes and `gc.collect()` are comfortably inside
   that, but it's another reason every network call must have a bounded
@@ -302,17 +305,20 @@ its own setup network (`http://192.168.4.1/`) if it wasn't.
 There is **no build or release step for a tagged/pushed version** — nothing
 runs before a tag exists, nothing gets published after. Picking a tag or
 `main` in the picker is enough; the page fetches everything it needs live.
+The one thing to do by hand is to set `VERSION` in `src/state.py` to the new
+version before tagging it — that's what the device reports, saves as
+`app.version` and shows in the installer.
 
 ### Page modules (`docs/public/installer/`)
 
 | Module | Responsibility |
 |---|---|
-| `const.js` | every hardcoded endpoint, id and limit: `OWNER`/`REPO`, the GitHub API/raw bases and their `apiUrl`/`rawUrl` builders, `DEFAULT_FIRMWARE_URL`, the USB vendor/product ids, `CERT_MAX_BYTES`, `DEFAULT_BRANCH` |
+| `const.js` | every hardcoded endpoint, id and limit: `OWNER`/`REPO`, the GitHub API/raw bases and their `apiUrl`/`rawUrl` builders, `DEFAULT_FIRMWARE_URL`, the USB vendor/product ids, `CODE_PATHS` (what an update replaces), the RP2040 watchdog register, `CERT_MAX_BYTES`, `DEFAULT_BRANCH` |
 | `source.js` | lists tags (`fetchTagList`) and branches (`fetchBranchList`/`orderBranches`), resolves and validates a ref's firmware pin (`fetchFirmwarePin`/`parseFirmwarePin`/`assertAllowedFirmwareUrl`), and assembles the `{dirs, files}` bundle object straight from any git ref (`fetchSource`) via the GitHub tree + raw file API |
 | `net.js` | the generic `fetchBinary`, `toBase64`/`fromBase64` and `sha256Hex` helpers |
 | `uf2.js` | parse a `.uf2` into coalesced `{addr, bytes}` flash runs (RP2040 family only) |
 | `picoboot.js` | WebUSB PICOBOOT client — `EXCLUSIVE_ACCESS` / `EXIT_XIP` / `FLASH_ERASE` / `WRITE` / `REBOOT` in 4 KB sectors |
-| `repl.js` | Web Serial raw-REPL: enter raw mode with a soft reboot, `exec()` a snippet, optionally delete every file (`eraseFiles`), then push each file in ~1 KB base64 chunks via `ubinascii.a2b_base64`, verifying each by reading it back and comparing an on-device `hashlib.sha256` digest; also `isValidCertName` |
+| `repl.js` | Web Serial raw-REPL: enter raw mode with a soft reboot, `exec()` a snippet, stop an armed watchdog (`stopWatchdog`), recognise an installed PSPixel (`findInstalled`), optionally delete every file or only the code (`eraseFiles`), then push each file in ~1 KB base64 chunks via `ubinascii.a2b_base64`, verifying each by reading it back and comparing an on-device `hashlib.sha256` digest; also `isValidCertName` |
 | `app.js` | wires the version picker, the four wizard steps, per-step status, the progress bars, and the log |
 
 `uf2.js`, `dirsFor`/`isDeviceFile`/`parseFirmwarePin`/`assertAllowedFirmwareUrl`
@@ -378,6 +384,19 @@ downloaded, so a network error can't leave the board empty. Erasing also
 removes a leftover `config.dev.json`, which would otherwise win over the
 `config.json` the installer writes. Flashing the `.uf2` never touches the
 filesystem.
+
+**Update**: right after connecting, `findInstalled()` looks for a PSPixel
+config in the file the device itself would use (`config.dev.json` first, then
+`config.json`): `app.type` must be `"pspixel"`, or, for versions from before that
+entry existed, both `leds` and `network` must be present. It returns only the
+device name and version, so saved passwords never reach the browser. The version
+comes from `VERSION` in the board's `src/state.py`, falling back to
+`app.version` when an interrupted update left no code behind. *Update, keep
+settings* sets `state.update`, and `runInstall()` then deletes only `CODE_PATHS`
+(`main.py`, `src/`, `lib/`) and calls `pushBundle()` without a form, which leaves
+`config.json` alone. New config keys get their defaults from `Storage`'s merge at
+the next boot, so renaming or moving an existing key loses its value on update —
+migrate it in the device code if you ever have to.
 
 **Certificate upload**: when "Validate broker certificate" is checked, a
 drop zone (`#cert-dropzone`) appears and becomes required (enforced in

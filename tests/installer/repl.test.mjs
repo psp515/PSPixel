@@ -1,8 +1,19 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import test from "node:test";
 
-import { Repl, eraseFiles, splitB64 } from "../../docs/public/installer/repl.js";
+import { CODE_PATHS } from "../../docs/public/installer/const.js";
+import {
+  Repl,
+  eraseFiles,
+  findInstalled,
+  pushBundle,
+  splitB64,
+  stopWatchdog,
+} from "../../docs/public/installer/repl.js";
 
 function randomBytes(n) {
   const out = new Uint8Array(n);
@@ -134,24 +145,175 @@ exec(sys.argv[1], {})
 print(json.dumps(tree))
 `;
 
-test("eraseFiles removes every file and directory and reports the file count", async () => {
-  const tree = {
-    "main.py": 1,
-    "config.json": 1,
-    "config.dev.json": 1,
-    certs: { "old.der": 1 },
-    src: { "state.py": 1, webui: { static: { "index.html": 1 } }, empty: {} },
-  };
-  let left;
-  const repl = {
+const BOARD_TREE = {
+  "main.py": 1,
+  "config.json": 1,
+  "config.dev.json": 1,
+  "notes.txt": 1,
+  certs: { "old.der": 1, src: { "main.py": 1 } },
+  src: { "state.py": 1, webui: { static: { "index.html": 1 } }, empty: {} },
+  lib: { "mqtt_as.py": 1 },
+};
+
+function eraseBoard(tree) {
+  const board = {
+    left: tree,
     exec: async (code) => {
       const output = execFileSync("python", ["-c", ERASE_HARNESS, code, JSON.stringify(tree)]).toString();
       const [count, rest] = output.trim().split(/\r?\n/);
-      left = JSON.parse(rest);
+      board.left = JSON.parse(rest);
       return `${count}\r\n`;
     },
   };
+  return board;
+}
 
-  assert.equal(await eraseFiles(repl), 6);
-  assert.deepEqual(left, {});
+test("eraseFiles removes every file and directory and reports the file count", async () => {
+  const board = eraseBoard(BOARD_TREE);
+
+  assert.equal(await eraseFiles(board), 9);
+  assert.deepEqual(board.left, {});
+});
+
+test("eraseFiles limited to the code paths keeps settings, certificates and other files", async () => {
+  const board = eraseBoard(BOARD_TREE);
+
+  assert.equal(await eraseFiles(board, CODE_PATHS), 4);
+  assert.deepEqual(board.left, {
+    "config.json": 1,
+    "config.dev.json": 1,
+    "notes.txt": 1,
+    certs: { "old.der": 1, src: { "main.py": 1 } },
+  });
+});
+
+test("eraseFiles limited to the code paths copes with an interrupted update", async () => {
+  const board = eraseBoard({ "config.json": 1, src: {} });
+
+  assert.equal(await eraseFiles(board, CODE_PATHS), 0);
+  assert.deepEqual(board.left, { "config.json": 1 });
+});
+
+// Runs the generated code for real, in a directory standing in for the board.
+async function findOn(files) {
+  const dir = mkdtempSync(join(tmpdir(), "pspixel-"));
+  try {
+    for (const [path, content] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      writeFileSync(join(dir, path), typeof content === "string" ? content : JSON.stringify(content));
+    }
+    let output;
+    const repl = {
+      exec: async (code) => {
+        output = execFileSync("python", ["-X", "utf8", "-c", code], { cwd: dir }).toString();
+        return output;
+      },
+    };
+    return { found: await findInstalled(repl), output };
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+}
+
+const SAVED = {
+  app: { type: "pspixel", version: "1.2.0" },
+  device: { name: "Salon żółty" },
+  leds: { count: 60 },
+  network: { wifi: { ssid: "Home", password: "wifi-secret" } },
+  mqtt: { password: "mqtt-secret" },
+};
+const { app: _app, ...SAVED_BEFORE_APP_ENTRY } = SAVED;
+
+test("findInstalled recognises PSPixel by the app entry", async () => {
+  const { found } = await findOn({ "config.json": SAVED });
+  assert.deepEqual(found, { name: "Salon żółty", version: "1.2.0" });
+});
+
+test("findInstalled recognises a version from before the app entry existed", async () => {
+  const { found } = await findOn({
+    "config.json": SAVED_BEFORE_APP_ENTRY,
+    "src/state.py": 'import asyncio\n\nVERSION = "1.1.0"\n',
+  });
+  assert.deepEqual(found, { name: "Salon żółty", version: "1.1.0" });
+});
+
+test("findInstalled trusts the installed code over the saved version", async () => {
+  const { found } = await findOn({ "config.json": SAVED, "src/state.py": 'VERSION = "1.1.0"\n' });
+  assert.equal(found.version, "1.1.0");
+});
+
+test("findInstalled reads the config the controller itself would use", async () => {
+  const { found } = await findOn({
+    "config.json": SAVED,
+    "config.dev.json": { ...SAVED, device: { name: "Dev" } },
+  });
+  assert.equal(found.name, "Dev");
+});
+
+test("findInstalled never sends passwords to the browser", async () => {
+  const { output } = await findOn({ "config.json": SAVED });
+  assert.doesNotMatch(output, /secret/);
+});
+
+test("findInstalled returns null when there is no usable PSPixel config", async () => {
+  const boards = [
+    {},
+    { "main.py": "print(1)" },
+    { "config.json": "{ broken" },
+    { "config.json": "[1, 2]" },
+    { "config.json": { wifi: { ssid: "Home" }, leds: { count: 60 } } },
+    { "config.json": { ...SAVED, app: { type: "other" } } },
+    { "config.json": { ...SAVED, device: 5 } },
+  ];
+  for (const files of await Promise.all(boards.map(findOn))) {
+    assert.equal(files.found, null);
+  }
+});
+
+const WATCHDOG_HARNESS = `
+import json, sys, types
+
+machine, fake_os = types.ModuleType("machine"), types.ModuleType("os")
+machine.mem32 = {}
+fake_os.uname = lambda: types.SimpleNamespace(machine=sys.argv[2])
+sys.modules["machine"], sys.modules["os"] = machine, fake_os
+exec(sys.argv[1], {})
+print(json.dumps(machine.mem32))
+`;
+
+async function memoryWrites(boardName) {
+  let writes;
+  await stopWatchdog({
+    exec: async (code) => {
+      writes = JSON.parse(execFileSync("python", ["-c", WATCHDOG_HARNESS, code, boardName]).toString());
+      return "";
+    },
+  });
+  return writes;
+}
+
+test("stopWatchdog clears the RP2040 watchdog's enable bit", async () => {
+  assert.deepEqual(await memoryWrites("Raspberry Pi Pico W with RP2040"), {
+    [0x40058000 + 0x3000]: 2 ** 30,
+  });
+});
+
+test("stopWatchdog leaves other chips alone, the address means something else there", async () => {
+  assert.deepEqual(await memoryWrites("Raspberry Pi Pico 2 W with RP2350"), {});
+});
+
+test("pushBundle without a form copies the code and leaves config.json alone", async () => {
+  const written = [];
+  const repl = {
+    exec: async (code) => {
+      const match = code.match(/^_f=open\("(.+)",'wb'\)$/);
+      if (match) written.push(match[1]);
+      return "";
+    },
+  };
+  const bundle = { dirs: ["src"], files: [{ path: "main.py", b64: "" }, { path: "src/state.py", b64: "" }] };
+
+  await pushBundle(repl, bundle, null, { verify: false });
+
+  assert.deepEqual(written, ["main.py", "src/state.py"]);
 });

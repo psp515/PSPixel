@@ -4,7 +4,7 @@ import time
 from defaults import DEFAULTS
 from storage import merge
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 MODE_RANGES = {"brightness": (1, 100), "speed": (1, 100)}
 MODE_DIRECTIONS = ("forward", "backward")

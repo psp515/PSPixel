@@ -416,6 +416,12 @@ Notes:
 - `mqtt.server` must be a hostname, not a bare IP — certificate verification
   checks the presented cert against `ssl_params.server_hostname` (filled in
   from `mqtt.server`), and CA-issued certs aren't issued for IP addresses.
+- Uploads (Web UI and web installer) accept only `.der` and `.pem` files
+  (`CERT_EXTENSIONS` in `src/channels/webapi.py`). The rule applies to uploads
+  only: a certificate already on the device under another extension keeps
+  working. A `.crt`/`.cer`/`.cert` file usually holds one of the two formats, so
+  renaming it is enough: `.pem` if it's text starting with `-----BEGIN`,
+  otherwise `.der`.
 - To get a DER file from a PEM one:
   `openssl x509 -in cert.pem -outform der -out cert.der`.
 - A handshake failure caused by a genuinely wrong/expired cert isn't treated

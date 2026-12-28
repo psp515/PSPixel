@@ -1,12 +1,12 @@
 import { fetchTagList, fetchBranchList, fetchFirmwarePin, fetchSource, assertAllowedFirmwareUrl } from "./source.js";
 import { fetchBinary, sha256Hex, toBase64 } from "./net.js";
-import { CERT_MAX_BYTES, CODE_PATHS, DEFAULT_BRANCH, DEFAULT_FIRMWARE_URL } from "./const.js";
+import { CODE_PATHS, DEFAULT_BRANCH, DEFAULT_FIRMWARE_URL } from "./const.js";
 import { Picoboot, requestBootDevice, webusbSupported } from "./picoboot.js";
 import {
   Repl,
+  certProblem,
   eraseFiles,
   findInstalled,
-  isValidCertName,
   pushBundle,
   reboot,
   requestSerialPort,
@@ -393,8 +393,7 @@ function isConfigValid() {
   }
   if (els.form.mqttSsl.checked && els.form.mqttCertValidate.checked) {
     const file = els.form.mqttCertFile.files[0];
-    if (!file || file.size > CERT_MAX_BYTES) return false;
-    if (!isValidCertName(file.name.split(/[\\/]/).pop())) return false;
+    if (!file || certProblem(file)) return false;
   }
   return true;
 }
@@ -548,17 +547,10 @@ function postInstallGuidance(form) {
 async function readCertFile() {
   const file = els.form.mqttCertFile.files[0];
   if (!file) return null;
-  if (file.size > CERT_MAX_BYTES) {
-    throw new Error(`certificate too large (${file.size} bytes, max ${CERT_MAX_BYTES})`);
-  }
-  const name = file.name.split(/[\\/]/).pop();
-  if (!isValidCertName(name)) {
-    throw new Error(
-      `certificate filename "${name}" is not allowed - use only letters, digits, dot, dash, underscore (max 64 chars)`
-    );
-  }
+  const problem = certProblem(file);
+  if (problem) throw new Error(problem);
   const buffer = await file.arrayBuffer();
-  return { name, size: buffer.byteLength, b64: toBase64(buffer) };
+  return { name: file.name, size: buffer.byteLength, b64: toBase64(buffer) };
 }
 
 // Certificate dropzone: click-to-browse and drag & drop both funnel into the
@@ -566,11 +558,18 @@ async function readCertFile() {
 const certDropzone = document.getElementById("cert-dropzone");
 const certFileInput = document.getElementById("mqtt-cert-file-input");
 const certFilename = document.getElementById("cert-filename");
+const certProblemText = document.getElementById("cert-problem");
 
+// A file that can't be used is dropped from the input, so it can't reach the
+// install step, and the reason is shown in its place.
 function updateCertFilenameDisplay() {
   const file = certFileInput.files[0];
-  certFilename.hidden = !file;
+  const problem = file ? certProblem(file) : null;
+  if (problem) certFileInput.value = "";
+  certFilename.hidden = !file || Boolean(problem);
   certFilename.textContent = file ? file.name : "";
+  certProblemText.hidden = !problem;
+  certProblemText.textContent = problem || "";
 }
 
 certDropzone.addEventListener("click", () => certFileInput.click());

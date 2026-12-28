@@ -414,7 +414,10 @@ On install, `app.js`'s `readCertFile()` reads it into base64; `pushBundle()`
 connect time. The filename must match `^[A-Za-z0-9._-]{1,64}$` and not be
 `.`/`..` (`isValidCertName` in `repl.js`, checked in `readCertFile()`,
 `isConfigValid()` and `pushBundle()`) — the device side enforces the same
-rule in `_valid_cert_name()` (`src/channels/webapi.py`).
+rule in `_valid_cert_name()` (`src/channels/webapi.py`). Only `.der` and `.pem`
+files are accepted: `certProblem()` in `repl.js` returns the reason a picked file
+can't be used (type, name or size), and the drop zone shows it and clears the
+input. The device applies the same rule on upload (`CERT_EXTENSIONS`).
 
 **Wi-Fi scan**: the *Scan for networks* button runs a raw REPL snippet
 (`import network; ...WLAN(STA_IF).scan()...`) over the already-open step-2

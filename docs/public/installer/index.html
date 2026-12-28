@@ -222,14 +222,15 @@
                             <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" stroke-linecap="round" stroke-linejoin="round" />
                           </svg>
                           <p class="dropzone-text">
-                            <strong>Drag &amp; drop</strong> a certificate file here, or
+                            <strong>Drag &amp; drop</strong> a .der or .pem file here, or
                             <span class="dropzone-browse">browse</span>
                           </p>
                           <p class="dropzone-filename" id="cert-filename" hidden></p>
-                          <input name="mqttCertFile" type="file" id="mqtt-cert-file-input" hidden />
+                          <p class="dropzone-problem" id="cert-problem" role="alert" hidden></p>
+                          <input name="mqttCertFile" type="file" id="mqtt-cert-file-input" accept=".der,.pem" hidden />
                         </div>
                         <p class="hint">
-                          DER/PEM, max 16 KB. Uploaded onto the device
+                          Only .der or .pem, max 16 KB. Uploaded onto the device
                           alongside the controller files during Install.
                         </p>
                       </div>

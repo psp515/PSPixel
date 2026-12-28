@@ -1,10 +1,21 @@
-import { RP2040_WATCHDOG_CTRL_CLEAR, RP2040_WATCHDOG_ENABLE_BIT, USB_VENDOR_ID } from "./const.js";
+import { CERT_MAX_BYTES, RP2040_WATCHDOG_CTRL_CLEAR, RP2040_WATCHDOG_ENABLE_BIT, USB_VENDOR_ID } from "./const.js";
 import { fromBase64, sha256Hex, toBase64 } from "./net.js";
 
 // Certificate names become a device path (certs/<name>) and a Python string
 // literal - keep them to a plain basename charset, no ".", ".." or traversal.
 export function isValidCertName(name) {
   return /^[A-Za-z0-9._-]{1,64}$/.test(name) && name !== "." && name !== "..";
+}
+
+// Why a picked certificate file can't be used, or null when it can. The device
+// applies the same rules in src/channels/webapi.py.
+export function certProblem({ name, size }) {
+  if (!/\.(der|pem)$/i.test(name)) return `"${name}" is not accepted - only .der and .pem files are`;
+  if (!isValidCertName(name)) {
+    return `"${name}" is not allowed - use only letters, digits, dot, dash, underscore (max 64 chars)`;
+  }
+  if (size > CERT_MAX_BYTES) return `certificate too large (${size} bytes, max ${CERT_MAX_BYTES})`;
+  return null;
 }
 
 export function serialSupported() {

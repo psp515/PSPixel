@@ -299,7 +299,9 @@ runs on CPython/Node, not on-device.
 - Certificate filenames must match `^[A-Za-z0-9._-]{1,64}$` and not be
   `.`/`..` (`repl.js`'s `isValidCertName`, mirrored by
   `src/channels/webapi.py`'s `_valid_cert_name`) — they become a device path
-  and a Python string literal.
+  and a Python string literal. Uploads accept only `.der` and `.pem`
+  (`certProblem` in `repl.js`, `CERT_EXTENSIONS` in `webapi.py`); certificates
+  already on a device under another extension keep working.
 - Everything the installer needs is fetched from GitHub at the selected ref.
   There is **no local/offline install path** and no build or release step —
   nothing to run before tagging, nothing to publish after — only set

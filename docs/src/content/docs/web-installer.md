@@ -49,7 +49,8 @@ Prefer to do it by hand, or want to understand every step? See
    stay quick and the rest is there when you need it. Press *Scan for
    networks* to fill in nearby Wi-Fi names to pick from — you can still type
    any name by hand. If you turn on MQTT certificate validation, a drop
-   zone appears — drag a certificate file in or click to browse, and it's
+   zone appears — drag a `.der` or `.pem` certificate in (other file types are
+   rejected) or click to browse, and it's
    uploaded onto the device along with everything else in step 4. Its
    filename may use only letters, digits, dots, dashes and underscores
    (up to 64 characters).

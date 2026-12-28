@@ -242,6 +242,39 @@ test("findInstalled trusts the installed code over the saved version", async () 
   assert.equal(found.version, "1.1.0");
 });
 
+const CODE = { "src/state.py": 'VERSION = "1.1.0"\n' };
+
+test("findInstalled does not need a device name", async () => {
+  const { device: _device, ...unnamed } = SAVED;
+  const { found } = await findOn({ "config.json": unnamed });
+  assert.deepEqual(found, { name: "", version: "1.2.0" });
+});
+
+test("findInstalled accepts a partial config next to PSPixel's code", async () => {
+  const configs = [
+    { network: SAVED.network },
+    { leds: SAVED.leds },
+    { app: {}, leds: SAVED.leds },
+    { app: null, device: null, mqtt: SAVED.mqtt },
+  ];
+  for (const config of configs) {
+    const { found } = await findOn({ ...CODE, "config.json": config });
+    assert.deepEqual(found, { name: "", version: "1.1.0" }, JSON.stringify(config));
+  }
+});
+
+test("findInstalled skips boards whose settings an update would not carry over", async () => {
+  const boards = [
+    { ...CODE, "config.json": { device: SAVED.device, leds: SAVED.leds, wifi: { ssid: "Home" } } },
+    { ...CODE, "config.json": { ...SAVED, app: { type: "other" } } },
+    { ...CODE, "config.json": "{ broken" },
+    CODE,
+  ];
+  for (const files of boards) {
+    assert.equal((await findOn(files)).found, null);
+  }
+});
+
 test("findInstalled reads the config the controller itself would use", async () => {
   const { found } = await findOn({
     "config.json": SAVED,

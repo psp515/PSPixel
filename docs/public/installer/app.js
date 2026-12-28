@@ -366,9 +366,10 @@ buttons.connect.addEventListener("click", async () => {
 });
 
 function showInstalled({ name, version }) {
-  const label = version ? `PSPixel ${version}` : "PSPixel";
-  log(`Found ${label} ("${name}").`);
-  els.installedName.textContent = `${label} (“${name}”)`;
+  const software = version ? `PSPixel ${version}` : "PSPixel";
+  const label = name ? `${software} (“${name}”)` : software;
+  log(`Found ${label}.`);
+  els.installedName.textContent = label;
   els.installedPanel.hidden = false;
 }
 

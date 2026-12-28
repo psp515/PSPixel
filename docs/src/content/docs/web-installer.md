@@ -73,8 +73,8 @@ its settings:
 
 1. Pick the version, plug the board in normally (no **BOOTSEL**) and press
    *Already flashed — skip*.
-2. Press *Connect*. The installer shows the PSPixel version and device name it
-   found.
+2. Press *Connect*. The installer shows the PSPixel version it found, and the
+   device name if one is set.
 3. Press **Update, keep settings**. The form is skipped and only the
    controller's code is replaced.
 

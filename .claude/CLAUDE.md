@@ -327,11 +327,13 @@ runs on CPython/Node, not on-device.
 - Update path: on connect the installer stops an armed watchdog
   (`stopWatchdog`, RP2040 register write) and looks for an installed PSPixel
   (`findInstalled`: `app.type`, or `leds` + `network` for versions before that
-  entry). If found it offers *Update, keep settings*, which skips the form,
-  deletes only `CODE_PATHS` (`main.py`, `src/`, `lib/`) and never writes
-  `config.json`, or *Clean install* (the form). Only the name and version leave
-  the board, never passwords. Because updates keep the old `config.json`,
-  renaming or moving a config key needs a migration in the device code.
+  entry, or a partial config next to a `src/state.py` with `VERSION`, except
+  version 1.0.0's top-level `wifi`). If found it offers *Update, keep
+  settings*, which skips the form, deletes only `CODE_PATHS` (`main.py`,
+  `src/`, `lib/`) and never writes `config.json`, or *Clean install* (the
+  form). Only the name and version leave the board, never passwords. Because
+  updates keep the old `config.json`, renaming or moving a config key needs a
+  migration in the device code.
 - The config form mirrors most of `src/webui/static/config.html`, grouped
   the same way behind `<details>` for everything past the basics (device
   name, Wi-Fi, LED count/pin, watchdog): setup network, LEDs, MQTT (incl.

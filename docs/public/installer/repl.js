@@ -179,10 +179,12 @@ export async function stopWatchdog(repl) {
 }
 
 // Boards installed before config.json had an "app" entry are recognised by
-// their sections. The version in the code wins over the saved one, which is
-// only refreshed when the controller boots.
+// their sections, or by the code next to a config with only some of them. A
+// top-level "wifi" is version 1.0.0, whose settings an update would not carry
+// over. The version in the code wins over the saved one, which is only
+// refreshed when the controller boots.
 const FIND_INSTALLED = `import json
-def _version(c):
+def _version():
  try:
   with open('src/state.py') as f:
    for line in f:
@@ -190,20 +192,29 @@ def _version(c):
      return line.split('"')[1]
  except (OSError,IndexError):
   pass
- return c.get('app',{}).get('version','')
+ return ''
+def _ours(c,app,code):
+ if app.get('type'):
+  return app['type']=='pspixel'
+ if 'network' in c:
+  return 'leds' in c or code!=''
+ return code!='' and 'wifi' not in c
 def _find():
+ code=_version()
  for n in ('config.dev.json','config.json'):
   try:
    with open(n) as f:
     c=json.load(f)
-   if c['app']['type']=='pspixel' if 'app' in c else 'leds' in c and 'network' in c:
-    return {'name':c['device']['name'],'version':_version(c)}
+   app=c.get('app') or {}
+   if _ours(c,app,code):
+    return {'name':(c.get('device') or {}).get('name',''),'version':code or app.get('version','')}
   except Exception:
    pass
 print(json.dumps(_find()))
 `;
 
 // Returns { name, version } of the PSPixel already on the board, or null.
+// Either value is empty when the board doesn't have it.
 // Only those two values leave the board, never the saved passwords.
 export async function findInstalled(repl) {
   return JSON.parse(await repl.exec(FIND_INSTALLED));

@@ -385,18 +385,21 @@ removes a leftover `config.dev.json`, which would otherwise win over the
 `config.json` the installer writes. Flashing the `.uf2` never touches the
 filesystem.
 
-**Update**: right after connecting, `findInstalled()` looks for a PSPixel
-config in the file the device itself would use (`config.dev.json` first, then
-`config.json`): `app.type` must be `"pspixel"`, or, for versions from before that
-entry existed, both `leds` and `network` must be present. It returns only the
-device name and version, so saved passwords never reach the browser. The version
+**Update**: right after connecting, `findInstalled()` looks for a PSPixel config
+in the file the device itself would use (`config.dev.json` first, then
+`config.json`): `app.type` must be `"pspixel"`, or, for versions from before
+that entry existed, both `leds` and `network` must be present. A config with
+only some of the sections (edited by hand, for example) also counts when
+`src/state.py` with a `VERSION` sits next to it, unless it has version 1.0.0's
+top-level `wifi` section. It returns only the device name and version, either of
+which can be empty, so saved passwords never reach the browser. The version
 comes from `VERSION` in the board's `src/state.py`, falling back to
 `app.version` when an interrupted update left no code behind. *Update, keep
 settings* sets `state.update`, and `runInstall()` then deletes only `CODE_PATHS`
-(`main.py`, `src/`, `lib/`) and calls `pushBundle()` without a form, which leaves
-`config.json` alone. New config keys get their defaults from `Storage`'s merge at
-the next boot, so renaming or moving an existing key loses its value on update —
-migrate it in the device code if you ever have to.
+(`main.py`, `src/`, `lib/`) and calls `pushBundle()` without a form, which
+leaves `config.json` alone. New config keys get their defaults from `Storage`'s
+merge at the next boot, so renaming or moving an existing key loses its value on
+update — migrate it in the device code if you ever have to.
 
 **Certificate upload**: when "Validate broker certificate" is checked, a
 drop zone (`#cert-dropzone`) appears and becomes required (enforced in

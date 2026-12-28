@@ -142,13 +142,17 @@ If introducing helpfull abstraction will not be problematic it is advised to app
   (channel tears the session down, publishes `offline` on the old topic, and
   reconnects with the new config). `network.wifi.ssid`/`network.wifi.password`
   are the exception — see below.
+- `app.type` (always `"pspixel"`) and `app.version` (`VERSION` from
+  `src/state.py`) are written by the device itself at boot
+  (`StateManager.revalidate()`) and can't be changed through the API or MQTT.
+  The web installer uses them to recognise an installed PSPixel.
 - `system.default_mode` (`"normal"`/`"mqtt-ssl"`, validated in `StateManager`)
   is read once at boot (reboot to apply); `system.boot_to_config` is a
   one-shot boot flag, never a lasting setting — cleared and re-saved to disk
   immediately when config mode boots.
 - Boot-only exceptions: pin assignments (`leds.pin`, `button.pin`, `ir.pin` —
-  pin changes imply rewiring, reboot is free), `watchdog.enabled` (RP2040 WDT
-  can't be disarmed once armed), `leds.on_after_boot` (boot-only by nature),
+  pin changes imply rewiring, reboot is free), `watchdog.enabled` (MicroPython
+  can't disarm the WDT once armed), `leds.on_after_boot` (boot-only by nature),
   `network.wifi.ssid`/`network.wifi.password` — read once at boot; saving new
   values from the Web UI has no live effect, the device must be restarted
   (restart button or power cycle) to try them. This is deliberate: there's no
@@ -295,16 +299,19 @@ runs on CPython/Node, not on-device.
 - Certificate filenames must match `^[A-Za-z0-9._-]{1,64}$` and not be
   `.`/`..` (`repl.js`'s `isValidCertName`, mirrored by
   `src/channels/webapi.py`'s `_valid_cert_name`) — they become a device path
-  and a Python string literal.
+  and a Python string literal. Uploads accept only `.der` and `.pem`
+  (`certProblem` in `repl.js`, `CERT_EXTENSIONS` in `webapi.py`); certificates
+  already on a device under another extension keep working.
 - Everything the installer needs is fetched from GitHub at the selected ref.
   There is **no local/offline install path** and no build or release step —
-  nothing to run before tagging, nothing to publish after. To test
+  nothing to run before tagging, nothing to publish after — only set
+  `VERSION` in `src/state.py` to the new version before tagging. To test
   uncommitted work, push it to a branch and pick it under *Install from →
   Branch*.
 - All hardcoded endpoints, ids and limits live in `docs/public/installer/const.js`
   (`OWNER`/`REPO`, GitHub API + raw bases with the `apiUrl`/`rawUrl`
   builders, `DEFAULT_FIRMWARE_URL`, `FIRMWARE_URL_PREFIX`, USB vendor/product
-  ids, `CERT_MAX_BYTES`, `DEFAULT_BRANCH`) — no URL literals in the other
+  ids, `CODE_PATHS`, `CERT_MAX_BYTES`, `DEFAULT_BRANCH`) — no URL literals in the other
   modules.
 - `MICROPYTHON_VERSION` (repo root) pins the exact firmware `.uf2` URL, with
   an optional whitespace-separated SHA-256 of that file. Bump it deliberately
@@ -317,6 +324,16 @@ runs on CPython/Node, not on-device.
   downloaded) → file push (`repl.js`) → write `config.json` from the form →
   reboot. Flashing the `.uf2` does not wipe the filesystem. See the
   `development` doc page.
+- Update path: on connect the installer stops an armed watchdog
+  (`stopWatchdog`, RP2040 register write) and looks for an installed PSPixel
+  (`findInstalled`: `app.type`, or `leds` + `network` for versions before that
+  entry, or a partial config next to a `src/state.py` with `VERSION`, except
+  version 1.0.0's top-level `wifi`). If found it offers *Update, keep
+  settings*, which skips the form, deletes only `CODE_PATHS` (`main.py`,
+  `src/`, `lib/`) and never writes `config.json`, or *Clean install* (the
+  form). Only the name and version leave the board, never passwords. Because
+  updates keep the old `config.json`, renaming or moving a config key needs a
+  migration in the device code.
 - The config form mirrors most of `src/webui/static/config.html`, grouped
   the same way behind `<details>` for everything past the basics (device
   name, Wi-Fi, LED count/pin, watchdog): setup network, LEDs, MQTT (incl.

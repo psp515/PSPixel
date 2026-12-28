@@ -131,7 +131,7 @@ By default MQTT is unencrypted. Two settings tighten this:
   who it claims to be, using a CA certificate stored at
   `certs/<mqtt.certificate.name>` on the device. This protects against someone
   impersonating your broker. Upload the certificate from the MQTT → Certificate
-  section of `/config` (**Upload certificate**) — it's saved
+  section of `/config` (**Upload certificate**, `.der` or `.pem` files only) — it's saved
   under its filename, which then appears in the **Certificate name** dropdown
   next to the other certificates already on the device; no manual file
   transfer needed. The filename may use only letters, digits, dots, dashes

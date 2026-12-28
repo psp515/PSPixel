@@ -14,6 +14,7 @@ WIFI_POLL_MS = 500
 PORT = 80
 RESTART_DELAY_MS = 300
 CERT_MAX_BYTES = 16 * 1024
+CERT_EXTENSIONS = (".der", ".pem")
 CERT_NAME_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
 
 
@@ -60,6 +61,8 @@ class WebApiChannel(Channel):
         name = request.args.get("name", "")
         if not _valid_cert_name(name):
             return {"error": "invalid filename"}, 400
+        if name[-4:].lower() not in CERT_EXTENSIONS:
+            return {"error": "only .der and .pem files are accepted"}, 400
         body = request.body
         if not body:
             return {"error": "empty file"}, 400

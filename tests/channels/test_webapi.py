@@ -294,6 +294,30 @@ def test_certificate_upload_rejects_dotdot_and_tricky_names(tmp_path, monkeypatc
     asyncio.run(scenario())
 
 
+def test_certificate_upload_accepts_only_der_and_pem(tmp_path, monkeypatch):
+    monkeypatch.setattr(webapi_module, "CERTS_DIR", str(tmp_path))
+
+    async def scenario():
+        state = StateManager({})
+        channel = WebApiChannel(state, Logger(state))
+
+        for name in ("ca.cert", "ca.crt", "ca.cer", "ca.pem.txt", "ca", "pem"):
+            result = await channel._handle_certificate_upload(
+                FakeUploadRequest(name, b"cert bytes")
+            )
+            assert result == ({"error": "only .der and .pem files are accepted"}, 400), name
+        assert list(tmp_path.iterdir()) == []
+        assert state.get("mqtt", "certificate", "name") is None
+
+        for name in ("ca.der", "ca.pem", "ROOT.DER"):
+            result = await channel._handle_certificate_upload(
+                FakeUploadRequest(name, b"cert bytes")
+            )
+            assert result == {"ok": True, "name": name}
+
+    asyncio.run(scenario())
+
+
 def test_certificate_upload_rejects_empty_body(tmp_path, monkeypatch):
     monkeypatch.setattr(webapi_module, "CERTS_DIR", str(tmp_path))
 

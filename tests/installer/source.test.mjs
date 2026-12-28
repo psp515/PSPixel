@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import test from "node:test";
 
+import { CODE_PATHS } from "../../docs/public/installer/const.js";
 import { isDeviceFile, dirsFor, orderBranches } from "../../docs/public/installer/source.js";
 
 test("isDeviceFile accepts main.py, src/lib .py files, and static assets", () => {
@@ -9,6 +11,11 @@ test("isDeviceFile accepts main.py, src/lib .py files, and static assets", () =>
   assert.equal(isDeviceFile("lib/mqtt_as.py"), true);
   assert.equal(isDeviceFile("src/webui/static/index.html"), true);
   assert.equal(isDeviceFile("src/webui/static/js/app.js"), true);
+});
+
+test("CODE_PATHS covers everything the bundle ships, so an update leaves no old code behind", () => {
+  const shipped = execFileSync("git", ["ls-files"]).toString().split("\n").filter(isDeviceFile);
+  assert.deepEqual([...new Set(shipped.map((path) => path.split("/")[0]))].sort(), [...CODE_PATHS].sort());
 });
 
 test("isDeviceFile rejects host-only files", () => {

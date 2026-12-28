@@ -4,7 +4,7 @@ import time
 from defaults import DEFAULTS
 from storage import merge
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 MODE_RANGES = {"brightness": (1, 100), "speed": (1, 100)}
 MODE_DIRECTIONS = ("forward", "backward")
@@ -121,7 +121,16 @@ def _validate_system(data, system_patch, logger):
     return system_patch
 
 
-VALIDATORS = {"mode": _validate_mode, "leds": _validate_leds, "system": _validate_system}
+def _validate_app(data, app_patch, logger):
+    return {"type": DEFAULTS["app"]["type"], "version": VERSION}
+
+
+VALIDATORS = {
+    "app": _validate_app,
+    "mode": _validate_mode,
+    "leds": _validate_leds,
+    "system": _validate_system,
+}
 
 
 class BaseState:
